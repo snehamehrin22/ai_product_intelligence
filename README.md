@@ -12,13 +12,9 @@ ai_product_intelligence/
 │   └── research_agent             # Observation -> 10-15 research angles
 ├── reel_framework_library/        # Corpus of top Instagram reels -> script frameworks
 ├── instagram_hook_analyzer/       # Instagram hook scraper/analyzer (Vercel app)
-├── forno_subscription_ssr/        # Semantic Similarity Rating study for Forno Cultura
 ├── shared/
 │   ├── agent_utils                # Token calculator, validation helpers
 │   └── project_bootstrap          # CLI to scaffold new agent projects
-├── infrastructure/                # See infrastructure/README.md
-│   ├── open_claw_installation     # VPS setup guides for OpenClaw / Claude Code
-│   └── wispr-flow-mcp             # MCP server for Wispr Flow dictation history
 ├── CLAUDE.md / AGENTS.md          # Agent instructions (Ralph loop)
 └── prd.json / progress.txt        # Ralph PRD and progress log
 ```
@@ -47,5 +43,5 @@ See each project's `README.md` for how to run it.
 
 ## Adding a project
 
-- Agent -> `agents/`; reusable utility -> `shared/`; deployment or MCP server -> `infrastructure/`.
+- Agent -> `agents/`; reusable utility -> `shared/`.
 - Include a README and `.env.example`, and add it to the tree above.
