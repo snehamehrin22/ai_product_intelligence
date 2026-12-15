@@ -1,47 +1,51 @@
 # AI Product Intelligence
 
-AI agents, shared utilities and small apps for researching consumer products and turning observations into content.
+AI services, research agents, and tools for researching consumer products and turning observations into content.
 
 ## Structure
 
-```
+```text
 ai_product_intelligence/
-├── agents/                        # AI agent projects (see agents/README.md)
-│   ├── cafe-review-intelligence   # Google reviews of Toronto cafes -> retention experiments
-│   ├── reddit_sentiment_analyzer  # Brand sentiment from Reddit
-│   └── research_agent             # Observation -> 10-15 research angles
-├── reel_framework_library/        # Corpus of top Instagram reels -> script frameworks
-├── instagram_hook_analyzer/       # Instagram hook scraper/analyzer (Vercel app)
+├── services/                          # Reusable services (HTTP API, MCP, CLI)
+│   └── instagram_reels/               # Ingest IG reels / top creator outliers -> Dropbox + Supabase
+├── agents/                            # Standalone AI agents (see agents/README.md)
+│   ├── cafe-review-intelligence/      # Google reviews of Toronto cafes -> retention experiments
+│   ├── reddit_sentiment_analyzer/     # Brand sentiment from Reddit
+│   └── research_agent/                # Observation -> 10-15 research angles
+├── tools/                             # Batch & teardown tools
+│   ├── analytics_funnel_capture/      # Headless Chromium analytics & funnel teardown tool
+│   └── reel_framework_library/        # Corpus of top Instagram reels -> script frameworks
 ├── shared/
-│   ├── agent_utils                # Token calculator, validation helpers
-│   └── project_bootstrap          # CLI to scaffold new agent projects
-├── CLAUDE.md / AGENTS.md          # Agent instructions (Ralph loop)
-└── prd.json / progress.txt        # Ralph PRD and progress log
+│   ├── agent_utils/                   # Token calculator, validation helpers
+│   └── project_bootstrap/             # CLI to scaffold new agent projects
+├── docs/plans/                        # Design docs & implementation plans
+└── CLAUDE.md                          # Repo conventions
 ```
 
-## Working on a project
+## Quickstart (`services/instagram_reels`)
 
-Each project is self-contained with its own `requirements.txt` and `.env` (never committed).
+Ingests an Instagram reel URL or a creator's top outlier reels into Dropbox (`Instagram Reference/Reels/<handle>/`) and stores transcripts + performance metrics in Supabase. Invokable via CLI, MCP (Claude Code / Antigravity / remote `/mcp`), or HTTP API (Muse / webhooks).
 
 ```bash
-cd agents/<project>
+cd services/instagram_reels
 /usr/local/bin/python3.13 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env   # if present, then add API keys
+pip install -e ".[dev]"
+pytest
+infisical run -- ig-reels reel "https://www.instagram.com/reel/<shortcode>/"
 ```
 
-See each project's `README.md` for how to run it.
+See [services/instagram_reels/README.md](file:///Users/snehamehrin/Desktop/ai_product_intelligence/services/instagram_reels/README.md) for Infisical secrets, Supabase migration, MCP config, and Railway / Cloud Run deployment.
 
 ## Conventions
 
-- **Schemas first**: Pydantic models are the source of truth; never trust raw LLM output.
-- **Prompts as files**: `prompts/*.txt`, version controlled.
-- **Logic vs execution**: logic in `src/<name>/` (no `main()`), entry points in `scripts/`.
-- **Observability**: log inputs, decisions, confidence and errors before running on real data.
-- **Tests**: 10-15 varied samples in `tests/inputs/`.
+- **Schemas first**: Pydantic models are the source of truth; never trust raw external or LLM output.
+- **Secrets**: Managed via Infisical (`infisical run -- ...`); `.env` is never committed.
+- **Tests**: Fast, offline `pytest` using dependency-injected fakes.
 
 ## Adding a project
 
-- Agent -> `agents/`; reusable utility -> `shared/`.
-- Include a README and `.env.example`, and add it to the tree above.
+- Reusable invokable service → `services/`
+- Agent → `agents/`
+- Batch/one-off research tool → `tools/`
+- Reusable utility → `shared/`
