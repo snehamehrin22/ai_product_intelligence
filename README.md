@@ -7,7 +7,8 @@ AI services, research agents, and tools for researching consumer products and tu
 ```text
 ai_product_intelligence/
 ├── services/                          # Reusable services (HTTP API, MCP, CLI)
-│   └── instagram_reels/               # Ingest IG reels / top creator outliers -> Dropbox + Supabase
+│   ├── instagram_reels/               # Ingest IG reels / top creator outliers -> Dropbox + Supabase
+│   └── video_editor/                  # Cloud AI video editor (Remotion + FFmpeg + Dropbox + MCP/HTTP)
 ├── agents/                            # Standalone AI agents (see agents/README.md)
 │   ├── cafe-review-intelligence/      # Google reviews of Toronto cafes -> retention experiments
 │   ├── reddit_sentiment_analyzer/     # Brand sentiment from Reddit
