@@ -7,10 +7,12 @@ from typing import Any, Dict, List, Literal, Optional
 
 import pytest
 
+from instagram_reels.notion_client import NotionSource
 from instagram_reels.pipeline import ReelIngestionService
 from instagram_reels.schemas import (
     CreatorRecord,
     JobRecord,
+    NotionReferenceRow,
     ReelMetadata,
     ReelRecord,
     Transcript,
@@ -83,6 +85,24 @@ class FakeTranscriber:
         )
 
 
+class FakeNotionSource:
+    """In-memory Notion database fake."""
+
+    def __init__(self, rows: Optional[List[NotionReferenceRow]] = None) -> None:
+        self.rows = rows or []
+        self.calls: List[tuple[str, Optional[str], Optional[int]]] = []
+
+    def fetch_reference_rows(
+        self,
+        database_id: str,
+        category: Optional[str] = None,
+        limit: Optional[int] = None,
+    ) -> List[NotionReferenceRow]:
+        self.calls.append((database_id, category, limit))
+        filtered = [r for r in self.rows if category is None or r.category == category]
+        return filtered[:limit] if limit is not None else filtered
+
+
 class InMemoryReelRepository:
     """In-memory implementation of ReelRepository."""
 
@@ -139,7 +159,7 @@ class InMemoryReelRepository:
         rows.sort(key=lambda r: (r.outlier_ratio is None, -(r.outlier_ratio or 0.0)))
         return rows[:limit]
 
-    def create_job(self, job_type: Literal["reel", "creator"], target: str) -> JobRecord:
+    def create_job(self, job_type: Literal["reel", "creator", "notion"], target: str) -> JobRecord:
         job = JobRecord(
             id=str(uuid.uuid4()),
             job_type=job_type,
@@ -206,6 +226,8 @@ def make_service(tmp_path: Path):
         scraper: Optional[FakeScraper] = None,
         transcriber: Optional[FakeTranscriber] = None,
         repo: Optional[InMemoryReelRepository] = None,
+        notion: Optional[NotionSource] = None,
+        default_notion_database_id: str = "ce3543c8-bf3e-4c49-9c13-ec3d336edb41",
     ) -> ReelIngestionService:
         return ReelIngestionService(
             scraper=scraper or FakeScraper(single_reel=make_reel("ABC12345")),
@@ -213,6 +235,8 @@ def make_service(tmp_path: Path):
             storage=LocalDropboxStorage(local_root=tmp_path / "Instagram Reference"),
             repo=repo or InMemoryReelRepository(),
             downloader=lambda _url: b"fake-mp4-bytes",
+            notion=notion,
+            default_notion_database_id=default_notion_database_id,
         )
 
     return _factory

@@ -167,11 +167,37 @@ class IngestCreatorResult(BaseModel):
     failed: List[IngestReelResult] = Field(default_factory=list)
 
 
+class NotionReferenceRow(BaseModel):
+    """One row read from the Notion `Instagram Reference` database."""
+
+    page_id: str
+    title: str = ""
+    link: Optional[str] = None
+    creator: Optional[str] = None
+    category: Optional[str] = None
+    summary: str = ""
+
+
+class NotionSyncResult(BaseModel):
+    """Summary of syncing reels and/or creators from Notion."""
+
+    database_id: str
+    mode: Literal["reels", "creators", "both"]
+    category: Optional[str] = None
+    scanned_rows: int = 0
+    reels_ingested: List[IngestReelResult] = Field(default_factory=list)
+    reels_skipped: List[IngestReelResult] = Field(default_factory=list)
+    reels_failed: List[IngestReelResult] = Field(default_factory=list)
+    creators: List[IngestCreatorResult] = Field(default_factory=list)
+    creator_errors: List[str] = Field(default_factory=list)
+    skipped_rows: List[str] = Field(default_factory=list)
+
+
 class JobRecord(BaseModel):
     """Row representation for `ig_ingest_jobs`."""
 
     id: str
-    job_type: Literal["reel", "creator"]
+    job_type: Literal["reel", "creator", "notion"]
     target: str
     status: Literal["queued", "running", "completed", "failed"]
     result: Optional[Any] = None

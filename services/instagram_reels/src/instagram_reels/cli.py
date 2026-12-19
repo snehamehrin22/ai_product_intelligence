@@ -40,6 +40,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--host", default="0.0.0.0")
     p_serve.add_argument("--port", type=int, default=8080)
 
+    p_notion = sub.add_parser("notion", help="Sync saved reels/creators from Notion (read-only)")
+    p_notion.add_argument("--mode", choices=["reels", "creators", "both"], default="reels")
+    p_notion.add_argument("--category", default=None, help="Filter by Notion Category select")
+    p_notion.add_argument("--limit", type=int, default=10, help="Max unique items to process")
+    p_notion.add_argument("--top", type=int, default=3, help="Top outliers per creator (creators/both)")
+    p_notion.add_argument("--scan-limit", type=int, default=20, help="Recent reels to scan per creator")
+    p_notion.add_argument("--database-id", default=None, help="Override Notion database ID/URL")
+    p_notion.add_argument("--force", action="store_true", help="Re-ingest even if already saved")
+
     sub.add_parser("mcp", help="Run stdio MCP server (for Claude Code / Antigravity)")
     return parser
 
@@ -81,6 +90,19 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
         print(json.dumps([r.model_dump(mode="json") for r in rows], indent=2))
         return 0
+
+    if args.command == "notion":
+        res = svc.sync_from_notion(
+            database_id=args.database_id,
+            mode=args.mode,
+            category=args.category,
+            limit=args.limit,
+            top_n=args.top,
+            scan_limit=args.scan_limit,
+            force=args.force,
+        )
+        print(res.model_dump_json(indent=2))
+        return 1 if (res.reels_failed or res.creator_errors) and not (res.reels_ingested or res.reels_skipped or res.creators) else 0
 
     return 2
 

@@ -65,3 +65,64 @@ def test_whisper_transcriber_falls_back_to_ffmpeg_when_audio_url_missing() -> No
     assert transcript.text == "Extracted audio text"
     assert seen_files[0][1] == "SC123.mp3"
     assert seen_files[0][2] == b"mp3-raw-mp4"
+
+
+def test_download_bytes_retries_on_transport_error(monkeypatch) -> None:
+    import httpx
+    from instagram_reels import media
+
+    attempts = {"count": 0}
+    sleeps = []
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def get(self, url: str):
+            attempts["count"] += 1
+            if attempts["count"] < 3:
+                raise httpx.ConnectError("transient dns error")
+            return SimpleNamespace(content=b"ok-bytes", raise_for_status=lambda: None)
+
+    monkeypatch.setattr(media.httpx, "Client", FakeClient)
+    monkeypatch.setattr(media.time, "sleep", lambda s: sleeps.append(s))
+
+    result = media.download_bytes("https://cdn.example.com/video.mp4")
+
+    assert result == b"ok-bytes"
+    assert attempts["count"] == 3
+    assert sleeps == [1.5, 3.0]
+
+
+def test_dropbox_api_storage_retries_on_oserror(monkeypatch) -> None:
+    from instagram_reels import storage as storage_mod
+
+    attempts = {"count": 0}
+    sleeps = []
+
+    class FakeDropboxClient:
+        def files_upload(self, data: bytes, path: str, mode=None):
+            attempts["count"] += 1
+            if attempts["count"] < 3:
+                raise OSError(32, "Broken pipe")
+
+    monkeypatch.setattr(storage_mod.time, "sleep", lambda s: sleeps.append(s))
+
+    storage = DropboxAPIStorage(
+        app_key="k",
+        app_secret="s",
+        refresh_token="r",
+        root_path="/Sneha Mehrin/Instagram Reference",
+        client=FakeDropboxClient(),
+    )
+    saved = storage.save("Reels/creator_a/2026-12-01_RETRY1.mp4", b"mp4-bytes")
+
+    assert saved == "Sneha Mehrin/Instagram Reference/Reels/creator_a/2026-12-01_RETRY1.mp4"
+    assert attempts["count"] == 3
+    assert sleeps == [2.0, 4.0]

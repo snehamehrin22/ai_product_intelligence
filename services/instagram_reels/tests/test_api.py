@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 
 from instagram_reels.config import Settings
 from instagram_reels.mcp_server import create_mcp_server
-from conftest import FakeScraper, FakeTranscriber, InMemoryReelRepository, make_reel
+from conftest import FakeNotionSource, FakeScraper, FakeTranscriber, InMemoryReelRepository, make_reel
+from instagram_reels.schemas import NotionReferenceRow
 
 
 def test_api_auth_ingest_jobs_and_search(make_service) -> None:
@@ -90,3 +91,45 @@ async def test_mcp_tools_execute_cleanly(make_service) -> None:
     items = json.loads(payload_text)
     assert len(items) == 1
     assert items[0]["shortcode"] == "MCP01"
+
+
+async def test_api_and_mcp_notion_sync(make_service) -> None:
+    from instagram_reels.api import create_app
+
+    repo = InMemoryReelRepository()
+    notion = FakeNotionSource(
+        rows=[
+            NotionReferenceRow(
+                page_id="n1",
+                title="Sample Notion Reel",
+                link="https://www.instagram.com/reel/NTN01/",
+                creator="@aevytvdaily",
+                category="Business Audit Styles",
+            )
+        ]
+    )
+    scraper = FakeScraper(single_reel=make_reel("NTN01", handle="aevytvdaily", views=9500))
+    svc = make_service(scraper=scraper, transcriber=FakeTranscriber(), repo=repo, notion=notion)
+
+    app = create_app(service_factory=lambda: svc, settings=Settings(service_api_key="k1"))
+    with TestClient(app) as client:
+        assert client.post("/v1/notion/sync", json={"mode": "reels"}).status_code == 401
+        r = client.post(
+            "/v1/notion/sync",
+            headers={"Authorization": "Bearer k1"},
+            json={"mode": "reels", "category": "Business Audit Styles", "limit": 5},
+        )
+        assert r.status_code == 202
+        job = client.get(f"/v1/jobs/{r.json()['id']}", headers={"Authorization": "Bearer k1"}).json()
+        assert job["status"] == "completed"
+        assert job["result"]["reels_ingested"][0]["shortcode"] == "NTN01"
+
+    mcp = create_mcp_server(service_factory=lambda: svc)
+    tools = {t.name for t in await mcp.list_tools()}
+    assert "sync_notion_references" in tools
+    mcp_res = await mcp.call_tool(
+        "sync_notion_references",
+        {"mode": "reels", "category": "Business Audit Styles", "limit": 5},
+    )
+    parsed = json.loads(mcp_res.content[0].text)
+    assert parsed["reels_skipped"][0]["shortcode"] == "NTN01"

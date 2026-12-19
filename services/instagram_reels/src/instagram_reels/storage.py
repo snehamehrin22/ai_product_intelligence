@@ -1,5 +1,6 @@
 """Pluggable Dropbox storage backends (local synced folder or Dropbox API)."""
 
+import time
 from pathlib import Path
 from typing import Protocol
 
@@ -87,22 +88,31 @@ class DropboxAPIStorage:
         except Exception:  # noqa: BLE001
             return False
 
-    def save(self, rel_path: str, data: bytes) -> str:
+    def save(self, rel_path: str, data: bytes, retries: int = 3) -> str:
         import dropbox
+        import requests
 
         remote = self._remote_path(rel_path)
         write_mode = dropbox.files.WriteMode.overwrite
-        if len(data) <= 100 * 1024 * 1024:
-            self._client.files_upload(data, remote, mode=write_mode)  # type: ignore[attr-defined]
-        else:
-            session = self._client.files_upload_session_start(data[: self.CHUNK_SIZE])  # type: ignore[attr-defined]
-            cursor = dropbox.files.UploadSessionCursor(
-                session_id=session.session_id, offset=self.CHUNK_SIZE
-            )
-            while cursor.offset + self.CHUNK_SIZE < len(data):
-                chunk = data[cursor.offset : cursor.offset + self.CHUNK_SIZE]
-                self._client.files_upload_session_append_v2(chunk, cursor)  # type: ignore[attr-defined]
-                cursor.offset += len(chunk)
-            commit = dropbox.files.CommitInfo(path=remote, mode=write_mode)
-            self._client.files_upload_session_finish(data[cursor.offset :], cursor, commit)  # type: ignore[attr-defined]
-        return remote.lstrip("/")
+        attempts = max(1, retries)
+        for attempt in range(1, attempts + 1):
+            try:
+                if len(data) <= 100 * 1024 * 1024:
+                    self._client.files_upload(data, remote, mode=write_mode)  # type: ignore[attr-defined]
+                else:
+                    session = self._client.files_upload_session_start(data[: self.CHUNK_SIZE])  # type: ignore[attr-defined]
+                    cursor = dropbox.files.UploadSessionCursor(
+                        session_id=session.session_id, offset=self.CHUNK_SIZE
+                    )
+                    while cursor.offset + self.CHUNK_SIZE < len(data):
+                        chunk = data[cursor.offset : cursor.offset + self.CHUNK_SIZE]
+                        self._client.files_upload_session_append_v2(chunk, cursor)  # type: ignore[attr-defined]
+                        cursor.offset += len(chunk)
+                    commit = dropbox.files.CommitInfo(path=remote, mode=write_mode)
+                    self._client.files_upload_session_finish(data[cursor.offset :], cursor, commit)  # type: ignore[attr-defined]
+                return remote.lstrip("/")
+            except (OSError, requests.exceptions.RequestException):
+                if attempt >= attempts:
+                    raise
+                time.sleep(2.0 * attempt)
+        raise RuntimeError("Unreachable Dropbox upload retry exit")

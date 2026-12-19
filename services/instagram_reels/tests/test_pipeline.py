@@ -76,3 +76,56 @@ def test_ingest_creator_selects_top_outliers_and_isolates_failures(tmp_path: Pat
     top2 = repo.get_reel("TOP2")
     assert top1 is not None and top1.outlier_ratio == 5.0 and top1.status == "ingested"
     assert top2 is not None and top2.status == "failed" and "Simulated Whisper failure" in (top2.error_message or "")
+
+
+def test_ingest_creator_upserts_collaborator_creator_handle(tmp_path: Path) -> None:
+    repo = InMemoryReelRepository()
+    reels = [
+        make_reel("COLLAB1", handle="collab_partner", views=25000, days_ago=12),
+        make_reel("OWN1", handle="main_creator", views=5000, days_ago=14),
+    ]
+    scraper = FakeScraper(creator_reels=reels)
+    svc = ReelIngestionService(
+        scraper=scraper,
+        transcriber=FakeTranscriber(),
+        storage=LocalDropboxStorage(local_root=tmp_path / "Instagram Reference"),
+        repo=repo,
+        downloader=lambda _url: b"mp4-data",
+    )
+
+    summary = svc.ingest_creator("main_creator", top_n=2, scan_limit=10)
+    assert [r.shortcode for r in summary.ingested] == ["COLLAB1", "OWN1"]
+    assert "main_creator" in repo.creators
+    assert "collab_partner" in repo.creators
+
+
+def test_ingest_creator_continues_when_failure_upsert_raises(tmp_path: Path) -> None:
+    class FlakyErrorRepo(InMemoryReelRepository):
+        def upsert_reel(self, reel):
+            if reel.status == "failed":
+                raise OSError(60, "Operation timed out")
+            return super().upsert_reel(reel)
+
+    class FlakyTranscriber(FakeTranscriber):
+        def transcribe(self, shortcode: str, video_bytes: bytes, audio_url=None):
+            if shortcode == "BAD1":
+                raise RuntimeError("Whisper error")
+            return super().transcribe(shortcode, video_bytes, audio_url)
+
+    repo = FlakyErrorRepo()
+    reels = [
+        make_reel("BAD1", handle="alice", views=25000, days_ago=12),
+        make_reel("GOOD1", handle="alice", views=20000, days_ago=14),
+    ]
+    svc = ReelIngestionService(
+        scraper=FakeScraper(creator_reels=reels),
+        transcriber=FlakyTranscriber(),
+        storage=LocalDropboxStorage(local_root=tmp_path / "Instagram Reference"),
+        repo=repo,
+        downloader=lambda _url: b"mp4-data",
+    )
+
+    summary = svc.ingest_creator("alice", top_n=2, scan_limit=10)
+    assert [r.shortcode for r in summary.failed] == ["BAD1"]
+    assert [r.shortcode for r in summary.ingested] == ["GOOD1"]
+    assert repo.get_reel("GOOD1") is not None

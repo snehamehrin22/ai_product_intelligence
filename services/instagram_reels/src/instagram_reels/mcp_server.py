@@ -1,7 +1,7 @@
 """MCP server exposing Instagram reel ingestion and script search tools."""
 
 import json
-from typing import Callable, Optional
+from typing import Callable, Literal, Optional
 
 from mcp.server.mcpserver import MCPServer
 
@@ -63,6 +63,29 @@ def create_mcp_server(
         if job is None:
             return json.dumps({"error": f"job {job_id!r} not found"})
         return job.model_dump_json(indent=2)
+
+    @mcp.tool()
+    def sync_notion_references(
+        mode: Literal["reels", "creators", "both"] = "reels",
+        category: Optional[str] = None,
+        limit: int = 10,
+        top_n: int = 3,
+        scan_limit: int = 20,
+        database_id: Optional[str] = None,
+        force: bool = False,
+    ) -> str:
+        """Read-only sync of saved Instagram reels and/or creator handles from Notion."""
+        svc = service_factory()
+        result = svc.sync_from_notion(
+            database_id=database_id,
+            mode=mode,
+            category=category,
+            limit=limit,
+            top_n=top_n,
+            scan_limit=scan_limit,
+            force=force,
+        )
+        return result.model_dump_json(indent=2)
 
     return mcp
 

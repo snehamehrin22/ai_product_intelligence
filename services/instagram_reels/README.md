@@ -26,11 +26,15 @@ Add these secrets to Infisical (linked at repo root `.infisical.yaml`):
 - `DROPBOX_APP_SECRET`
 - `DROPBOX_REFRESH_TOKEN`
 
+**Optional for Notion sync (`ig-reels notion` / `sync_notion_references`):**
+- `NOTION_API_KEY` *(Notion internal integration token with read access to your `Instagram Reference` database; never writes back to Notion)*
+- `NOTION_REFERENCE_DATABASE_ID` *(defaults to `ce3543c8-bf3e-4c49-9c13-ec3d336edb41`)*
+
 ---
 
 ## 2. One-Time Supabase Setup
 
-Run [`supabase/migrations/001_instagram_reels.sql`](./supabase/migrations/001_instagram_reels.sql) in your Supabase project's **SQL Editor**. All table names are prefixed with `ig_` (`ig_creators`, `ig_reels`, `ig_ingest_jobs`).
+Run [`supabase/migrations/001_instagram_reels.sql`](./supabase/migrations/001_instagram_reels.sql) and [`supabase/migrations/002_notion_sync_job_type.sql`](./supabase/migrations/002_notion_sync_job_type.sql) in your Supabase project's **SQL Editor**. All table names are prefixed with `ig_` (`ig_creators`, `ig_reels`, `ig_ingest_jobs`).
 
 ---
 
@@ -59,6 +63,10 @@ infisical run -- ig-reels creator "@somecreator" --top 5 --scan-limit 20
 # Search stored scripts
 infisical run -- ig-reels search --q "hook" --min-outlier 2.0
 
+# Read-only sync from Notion "Instagram Reference" (reels, creators, or both)
+infisical run -- ig-reels notion --mode reels --category "Business Audit Styles" --limit 10
+infisical run -- ig-reels notion --mode both --limit 5 --top 3
+
 # Start HTTP API + remote /mcp server locally
 infisical run -- ig-reels serve --port 8080
 ```
@@ -84,9 +92,10 @@ Add to your MCP config (`~/.claude.json` or project `.mcp.json`):
 - `GET /health`
 - `POST /v1/reels/ingest` — `{"url": "...", "force": false}`
 - `POST /v1/creators/ingest` — `{"handle": "...", "top_n": 5, "scan_limit": 20, "force": false}` (returns `202` with `job_id` by default; pass `?sync=true` to wait)
+- `POST /v1/notion/sync` — `{"mode": "reels", "category": "Business Audit Styles", "limit": 10}` (returns `202` with `job_id` by default; pass `?sync=true` to wait)
 - `GET /v1/jobs/{job_id}` — poll job status
 - `GET /v1/reels?handle=&q=&min_outlier_ratio=&limit=20` — search saved scripts
-- `POST /mcp` — Streamable HTTP MCP endpoint
+- `POST /mcp` — Streamable HTTP MCP endpoint (`ingest_reel`, `ingest_creator`, `search_reels`, `get_job_status`, `sync_notion_references`)
 
 All `/v1/*` and `/mcp` routes check `Authorization: Bearer <SERVICE_API_KEY>` when `SERVICE_API_KEY` is set.
 

@@ -1,11 +1,15 @@
 """Supabase persistence for creators, reels/scripts, and ingest jobs."""
 
+import time
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Literal, Optional, Protocol
+from typing import Any, Callable, Dict, List, Literal, Optional, Protocol, TypeVar
 
+import httpx
 from supabase import Client, create_client
 
 from .schemas import CreatorRecord, JobRecord, ReelRecord
+
+T = TypeVar("T")
 
 
 class ReelRepository(Protocol):
@@ -21,7 +25,7 @@ class ReelRepository(Protocol):
         min_outlier_ratio: Optional[float] = None,
         limit: int = 20,
     ) -> List[ReelRecord]: ...
-    def create_job(self, job_type: Literal["reel", "creator"], target: str) -> JobRecord: ...
+    def create_job(self, job_type: Literal["reel", "creator", "notion"], target: str) -> JobRecord: ...
     def update_job(
         self,
         job_id: str,
@@ -53,13 +57,26 @@ class SupabaseReelRepository:
             client = create_client(normalize_supabase_url(url), service_role_key)
         self._client = client
 
+    def _with_retry(self, fn: Callable[[], T], retries: int = 3) -> T:
+        attempts = max(1, retries)
+        for attempt in range(1, attempts + 1):
+            try:
+                return fn()
+            except (OSError, httpx.TransportError):
+                if attempt >= attempts:
+                    raise
+                time.sleep(1.0 * attempt)
+        raise RuntimeError("Unreachable Supabase retry exit")
+
     def get_reel(self, shortcode: str) -> Optional[ReelRecord]:
-        resp = (
-            self._client.table("ig_reels")
-            .select("*")
-            .eq("shortcode", shortcode)
-            .limit(1)
-            .execute()
+        resp = self._with_retry(
+            lambda: (
+                self._client.table("ig_reels")
+                .select("*")
+                .eq("shortcode", shortcode)
+                .limit(1)
+                .execute()
+            )
         )
         rows = resp.data or []
         return ReelRecord.model_validate(rows[0]) if rows else None
@@ -73,10 +90,12 @@ class SupabaseReelRepository:
         if creator.last_scraped_at is not None:
             payload["last_scraped_at"] = creator.last_scraped_at.isoformat()
 
-        resp = (
-            self._client.table("ig_creators")
-            .upsert(payload, on_conflict="handle")
-            .execute()
+        resp = self._with_retry(
+            lambda: (
+                self._client.table("ig_creators")
+                .upsert(payload, on_conflict="handle")
+                .execute()
+            )
         )
         rows = resp.data or []
         return CreatorRecord.model_validate(rows[0]) if rows else creator
@@ -101,10 +120,12 @@ class SupabaseReelRepository:
             "error_message": reel.error_message,
             "ingested_at": (reel.ingested_at or datetime.now(timezone.utc)).isoformat(),
         }
-        resp = (
-            self._client.table("ig_reels")
-            .upsert(payload, on_conflict="shortcode")
-            .execute()
+        resp = self._with_retry(
+            lambda: (
+                self._client.table("ig_reels")
+                .upsert(payload, on_conflict="shortcode")
+                .execute()
+            )
         )
         rows = resp.data or []
         return ReelRecord.model_validate(rows[0]) if rows else reel
@@ -133,7 +154,7 @@ class SupabaseReelRepository:
         )
         return [ReelRecord.model_validate(row) for row in (resp.data or [])]
 
-    def create_job(self, job_type: Literal["reel", "creator"], target: str) -> JobRecord:
+    def create_job(self, job_type: Literal["reel", "creator", "notion"], target: str) -> JobRecord:
         resp = (
             self._client.table("ig_ingest_jobs")
             .insert({"job_type": job_type, "target": target, "status": "queued"})

@@ -3,7 +3,7 @@
 import hmac
 import logging
 from contextlib import asynccontextmanager
-from typing import Callable, List, Optional
+from typing import Callable, List, Literal, Optional
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
@@ -25,6 +25,16 @@ class IngestReelRequest(BaseModel):
 class IngestCreatorRequest(BaseModel):
     handle: str
     top_n: int = Field(5, ge=1, le=50)
+    scan_limit: int = Field(20, ge=1, le=100)
+    force: bool = False
+
+
+class NotionSyncRequest(BaseModel):
+    database_id: Optional[str] = None
+    mode: Literal["reels", "creators", "both"] = "reels"
+    category: Optional[str] = None
+    limit: int = Field(10, ge=1, le=100)
+    top_n: int = Field(3, ge=1, le=20)
     scan_limit: int = Field(20, ge=1, le=100)
     force: bool = False
 
@@ -110,6 +120,27 @@ def create_app(
         except Exception as exc:  # noqa: BLE001
             svc.repo.update_job(job_id, status="failed", error=f"{type(exc).__name__}: {exc}")
 
+    def _run_notion_job(job_id: str, body: NotionSyncRequest) -> None:
+        svc = service_factory()
+        svc.repo.update_job(job_id, status="running")
+        try:
+            res = svc.sync_from_notion(
+                database_id=body.database_id,
+                mode=body.mode,
+                category=body.category,
+                limit=body.limit,
+                top_n=body.top_n,
+                scan_limit=body.scan_limit,
+                force=body.force,
+            )
+            svc.repo.update_job(
+                job_id,
+                status="completed",
+                result=res.model_dump(mode="json"),
+            )
+        except Exception as exc:  # noqa: BLE001
+            svc.repo.update_job(job_id, status="failed", error=f"{type(exc).__name__}: {exc}")
+
     @app.get("/health")
     def health():
         return {"status": "ok", "dropbox_mode": cfg.dropbox_mode}
@@ -178,6 +209,36 @@ def create_app(
         if job is None:
             raise HTTPException(status_code=404, detail=f"Job {job_id!r} not found")
         return job
+
+    @app.post(
+        "/v1/notion/sync",
+        dependencies=[Depends(require_auth)],
+    )
+    def notion_sync_endpoint(
+        body: NotionSyncRequest,
+        background_tasks: BackgroundTasks,
+        sync: bool = Query(False),
+    ):
+        svc = service_factory()
+        if sync:
+            res = svc.sync_from_notion(
+                database_id=body.database_id,
+                mode=body.mode,
+                category=body.category,
+                limit=body.limit,
+                top_n=body.top_n,
+                scan_limit=body.scan_limit,
+                force=body.force,
+            )
+            return res.model_dump(mode="json")
+
+        target = f"{body.mode}:{body.category or 'all'}"
+        job = svc.repo.create_job("notion", target)
+        background_tasks.add_task(_run_notion_job, job.id, body)
+        return JSONResponse(
+            status_code=status.HTTP_202_ACCEPTED,
+            content=job.model_dump(mode="json"),
+        )
 
     @app.get(
         "/v1/reels",
