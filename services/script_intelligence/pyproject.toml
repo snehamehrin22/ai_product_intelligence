@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "script-intelligence"
+version = "0.1.0"
+description = "Bottom-up pattern discovery for Instagram reel scripts (hooks, body frameworks, CTAs, pacing) stored in Supabase."
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "supabase>=2.10",
+    "httpx>=0.27",
+    "openai>=1.55",
+    "google-genai>=1.0",
+    "numpy>=1.26",
+    "scikit-learn>=1.5",
+    "mcp>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+]
+
+[project.scripts]
+script-intel = "script_intelligence.cli:main"
+script-intel-mcp = "script_intelligence.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
