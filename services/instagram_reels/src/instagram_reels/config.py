@@ -36,6 +36,8 @@ class Settings(BaseSettings):
 
     min_apify_budget_usd: float = 0.50
     whisper_model: str = "whisper-1"
+    vision_model: str = "gpt-4o"
+    auto_classify_on_ingest: bool = True
 
     notion_api_key: str = ""
     notion_reference_database_id: str = "ce3543c8-bf3e-4c49-9c13-ec3d336edb41"

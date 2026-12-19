@@ -16,7 +16,7 @@ def create_mcp_server(
     mcp = MCPServer("video-editor")
 
     @mcp.tool()
-    def list_dropbox_videos(folder: str = "Video Edits/Raw") -> str:
+    def list_dropbox_videos(folder: str = "Content Creation/01_Raw") -> str:
         """List available video and asset files inside a Dropbox folder."""
         svc = service_factory()
         entries = svc.list_files(folder)
@@ -38,6 +38,27 @@ def create_mcp_server(
             force=force,
         )
         return rec.model_dump_json(indent=2)
+
+    @mcp.tool()
+    def analyze_reference_folder(
+        folder_dropbox_path: str,
+        name: str,
+        max_shots_per_video: int = 12,
+    ) -> str:
+        """Analyze all reference videos in a Dropbox folder into one composite StyleSpec + playbook."""
+        svc = service_factory()
+        rec = svc.analyze_style_folder(
+            folder_dropbox_path=folder_dropbox_path,
+            name=name,
+            max_shots_per_video=max_shots_per_video,
+        )
+        return rec.model_dump_json(indent=2)
+
+    @mcp.tool()
+    def get_style_guidelines(name: str) -> str:
+        """Return the readable Markdown editing playbook for a saved style (for Claude Code)."""
+        svc = service_factory()
+        return svc.get_style_guidelines(name)
 
     @mcp.tool()
     def list_styles(limit: int = 20) -> str:

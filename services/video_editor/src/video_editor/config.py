@@ -44,9 +44,20 @@ class Settings(BaseSettings):
     whisper_model: str = "whisper-1"
     image_model: str = "gpt-image-2"
 
-    default_raw_folder: str = "Video Edits/Raw"
-    default_reference_folder: str = "Video Edits/References"
-    default_exports_folder: str = "Video Edits/Exports"
+    asset_provider: Literal["higgsfield", "openai"] = "higgsfield"
+    hf_key: str = ""
+    hf_api_key_id: str = ""
+    hf_api_key_secret: str = ""
+    hf_api_base_url: str = "https://api.higgsfield.ai"
+    hf_image_model: str = "higgsfield-ai/soul/v2/standard"
+    hf_video_model: str = "kling-video/v2.6/pro/text-to-video"
+    hf_audio_model: str = ""
+
+    default_raw_folder: str = "Content Creation/01_Raw"
+    default_reference_folder: str = "Content Creation/03_References"
+    default_broll_folder: str = "Content Creation/04_My Footage/B-Roll"
+    default_sfx_folder: str = "Content Creation/04_My Footage/SFX"
+    default_exports_folder: str = "Content Creation/02_Edited"
 
 
 @lru_cache(maxsize=1)

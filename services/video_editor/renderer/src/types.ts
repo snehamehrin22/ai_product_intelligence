@@ -25,7 +25,9 @@ export interface CutawayCard {
     | "stat_card"
     | "comparison_card"
     | "notification_card"
-    | "checklist_card";
+    | "checklist_card"
+    | "intro_badge_card"
+    | "collage_grid_card";
   start_s: number;
   duration_s: number;
   background_hex: string;
@@ -39,6 +41,7 @@ export interface CutawayCard {
   title_size_px: number;
   title_y: number;
   asset_filename?: string | null;
+  collage_filenames?: string[];
   show_star_doodle: boolean;
 }
 

@@ -1,16 +1,22 @@
 """End-to-end video editing orchestration service."""
 
+import hashlib
 import logging
 import re
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Literal, Optional, Sequence
+from typing import Dict, List, Literal, Optional, Sequence, Tuple
 
 from . import assets as assets_mod
 from . import capcut_draft, media
-from .analyzer import OpenAIStyleVisionClient, StyleAnalyzer
-from .assets import ImageGenerator, OpenAIImageGenerator
+from .analyzer import OpenAIStyleVisionClient, StyleAnalyzer, render_style_markdown
+from .assets import (
+    HiggsfieldAssetGenerator,
+    ImageGenerator,
+    OpenAIImageGenerator,
+    VideoGenerator,
+)
 from .config import Settings, get_settings
 from .planner import EditPlanner, OpenAIEditPlanner
 from .qa import OpenAIVisualQAClient, VisualQAClient
@@ -58,6 +64,7 @@ class VideoEditorService:
         qa_client: VisualQAClient,
         renderers: Dict[str, RenderBackend],
         settings: Settings,
+        video_gen: Optional[VideoGenerator] = None,
     ) -> None:
         self.dropbox = dropbox
         self.repo = repo
@@ -65,6 +72,7 @@ class VideoEditorService:
         self.transcriber = transcriber
         self.planner = planner
         self.image_gen = image_gen
+        self.video_gen = video_gen
         self.qa_client = qa_client
         self.renderers = renderers
         self.settings = settings
@@ -125,6 +133,96 @@ class VideoEditorService:
             contact_sheet_dropbox_path=sheet_dropbox_path,
             reference_reel_shortcode=reference_reel_shortcode,
         )
+
+    def analyze_local_references(
+        self,
+        *,
+        local_videos: Sequence[Tuple[Path, str]],
+        name: str,
+        export_markdown_path: Optional[Path] = None,
+        upload_sheet: bool = False,
+        max_shots_per_video: int = 12,
+    ) -> StyleRecord:
+        if not local_videos:
+            raise ValueError("local_videos cannot be empty")
+        job_work = self.settings.work_dir / "style_analysis" / _slugify(name)
+        if job_work.exists():
+            shutil.rmtree(job_work, ignore_errors=True)
+        job_work.mkdir(parents=True, exist_ok=True)
+
+        spec, combined_sheet = self.analyzer.analyze_multiple(
+            local_videos,
+            job_work,
+            max_shots_per_video=max_shots_per_video,
+        )
+        markdown = render_style_markdown(name, spec)
+        spec = spec.model_copy(update={"guidelines_markdown": markdown})
+
+        if export_markdown_path is not None:
+            export_markdown_path.parent.mkdir(parents=True, exist_ok=True)
+            export_markdown_path.write_text(markdown, encoding="utf-8")
+
+        hasher = hashlib.sha256()
+        for path, label in local_videos:
+            stat_size = path.stat().st_size if path.exists() else 0
+            hasher.update(f"{label}:{stat_size}|".encode("utf-8"))
+        content_hash = hasher.hexdigest()
+
+        sheet_dropbox_path: Optional[str] = None
+        if upload_sheet and combined_sheet.exists():
+            sheet_rel = f"{self.settings.default_reference_folder}/_sheets/{_slugify(name)}.jpg"
+            sheet_dropbox_path = self.dropbox.upload_file(combined_sheet, sheet_rel)
+
+        labels = [label for _, label in local_videos]
+        return self.repo.upsert_style(
+            name=name,
+            reference_dropbox_path=labels[0],
+            content_hash=content_hash,
+            style_spec=spec,
+            contact_sheet_dropbox_path=sheet_dropbox_path,
+            source_dropbox_paths=labels,
+            audio_sfx_profile=spec.audio_sfx_profile.model_dump(mode="json"),
+            guidelines_markdown=markdown,
+        )
+
+    def analyze_style_folder(
+        self,
+        *,
+        folder_dropbox_path: str,
+        name: str,
+        export_markdown_path: Optional[Path] = None,
+        max_shots_per_video: int = 12,
+    ) -> StyleRecord:
+        entries = self.dropbox.list_files(folder_dropbox_path)
+        video_exts = {".mp4", ".mov", ".m4v"}
+        vid_entries = [
+            e for e in entries if not e.is_dir and Path(e.name).suffix.lower() in video_exts
+        ]
+        if not vid_entries:
+            raise FileNotFoundError(
+                f"No video files (.mp4/.mov/.m4v) found in Dropbox folder: {folder_dropbox_path}"
+            )
+        dl_dir = self.settings.work_dir / "ref_folder_dl" / _slugify(name)
+        dl_dir.mkdir(parents=True, exist_ok=True)
+        local_videos: List[Tuple[Path, str]] = []
+        for entry in vid_entries:
+            local = self.dropbox.download_to(entry.path, dl_dir / entry.name)
+            local_videos.append((local, entry.path))
+        return self.analyze_local_references(
+            local_videos=local_videos,
+            name=name,
+            export_markdown_path=export_markdown_path,
+            upload_sheet=True,
+            max_shots_per_video=max_shots_per_video,
+        )
+
+    def get_style_guidelines(self, name: str) -> str:
+        rec = self.repo.get_style_by_name(name)
+        if rec is None:
+            raise ValueError(f"Style {name!r} not found")
+        if rec.guidelines_markdown:
+            return rec.guidelines_markdown
+        return render_style_markdown(rec.name, rec.style_spec)
 
     def _resolve_style(
         self,
@@ -209,6 +307,7 @@ class VideoEditorService:
             assets_dir=assets_dir,
             dropbox=self.dropbox,
             image_gen=self.image_gen,
+            video_gen=self.video_gen,
         )
 
         renderer = self._get_renderer(job.render_backend)
@@ -251,6 +350,7 @@ class VideoEditorService:
                 assets_dir=assets_dir,
                 dropbox=self.dropbox,
                 image_gen=self.image_gen,
+                video_gen=self.video_gen,
             )
             render_res = renderer.render(
                 plan=plan,
@@ -483,7 +583,20 @@ def build_service(settings: Optional[Settings] = None) -> VideoEditorService:
     vision_client = OpenAIStyleVisionClient(api_key=cfg.openai_api_key, model=cfg.vision_model)
     analyzer = StyleAnalyzer(vision_client=vision_client, transcriber=transcriber)
     planner = OpenAIEditPlanner(api_key=cfg.openai_api_key, model=cfg.planner_model)
-    image_gen = OpenAIImageGenerator(api_key=cfg.openai_api_key, model=cfg.image_model)
+    hf_gen = HiggsfieldAssetGenerator(
+        hf_key=cfg.hf_key,
+        api_key_id=cfg.hf_api_key_id,
+        api_key_secret=cfg.hf_api_key_secret,
+        base_url=cfg.hf_api_base_url,
+        image_model=cfg.hf_image_model,
+        video_model=cfg.hf_video_model,
+    )
+    has_hf = bool(cfg.hf_key.strip() or (cfg.hf_api_key_id.strip() and cfg.hf_api_key_secret.strip()))
+    if cfg.asset_provider == "higgsfield" and has_hf:
+        image_gen: ImageGenerator = hf_gen
+    else:
+        image_gen = OpenAIImageGenerator(api_key=cfg.openai_api_key, model=cfg.image_model)
+
     qa_client = OpenAIVisualQAClient(api_key=cfg.openai_api_key, model=cfg.vision_model)
 
     renderers: Dict[str, RenderBackend] = {
@@ -498,6 +611,7 @@ def build_service(settings: Optional[Settings] = None) -> VideoEditorService:
         transcriber=transcriber,
         planner=planner,
         image_gen=image_gen,
+        video_gen=hf_gen,
         qa_client=qa_client,
         renderers=renderers,
         settings=cfg,

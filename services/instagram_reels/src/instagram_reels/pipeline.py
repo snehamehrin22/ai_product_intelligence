@@ -1,16 +1,20 @@
 """End-to-end Instagram reel and creator ingestion pipeline."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Callable, Literal, Optional
 
 from openai import OpenAI
 
 from .apify_client import ApifyScraperClient, ScraperClient
+from .classifier import OpenAIReelVisualClassifier, ReelVisualClassifier
 from .config import Settings, get_settings
 from .media import download_bytes
 from .notion_client import NotionAPIClient, NotionSource, normalize_notion_database_id
 from .repository import ReelRepository, SupabaseReelRepository
 from .schemas import (
+    ClassifyBatchResult,
+    ClassifyReelOutcome,
     CreatorRecord,
     IngestCreatorResult,
     IngestReelResult,
@@ -38,6 +42,8 @@ class ReelIngestionService:
         min_budget_usd: float = 0.50,
         notion: Optional[NotionSource] = None,
         default_notion_database_id: str = "",
+        classifier: Optional[ReelVisualClassifier] = None,
+        auto_classify_on_ingest: bool = True,
     ) -> None:
         self.scraper = scraper
         self.transcriber = transcriber
@@ -47,6 +53,8 @@ class ReelIngestionService:
         self.min_budget_usd = min_budget_usd
         self.notion = notion
         self.default_notion_database_id = default_notion_database_id
+        self.classifier = classifier
+        self.auto_classify_on_ingest = auto_classify_on_ingest
 
     def _process_metadata(
         self,
@@ -91,6 +99,15 @@ class ReelIngestionService:
                     ingested_at=datetime.now(timezone.utc),
                 )
             )
+            if self.classifier is not None and self.auto_classify_on_ingest:
+                try:
+                    existing_pillar = self.repo.get_dissection_pillar(meta.shortcode)
+                    tags = self.classifier.classify(
+                        record, video_bytes, existing_pillar=existing_pillar
+                    )
+                    self.repo.upsert_visual_tags(tags, preserve_manual=True)
+                except Exception:  # noqa: BLE001 - never fail ingest if auto-classification fails
+                    pass
             return IngestReelResult(
                 shortcode=meta.shortcode,
                 status="ingested",
@@ -306,6 +323,107 @@ class ReelIngestionService:
 
         return result
 
+    def classify_reel(
+        self,
+        shortcode: str,
+        force: bool = False,
+        reclassify_auto: bool = False,
+    ) -> ClassifyReelOutcome:
+        """Download a reel from Dropbox and run 3-layer visual + editing + topic classification."""
+        if self.classifier is None:
+            raise RuntimeError("Visual classifier is not configured (OPENAI_API_KEY required)")
+        code = extract_shortcode(shortcode)
+        existing_tags = self.repo.get_visual_tags(code)
+        if not force and existing_tags is not None and (
+            not reclassify_auto or existing_tags.classification_source == "manual"
+        ):
+            return ClassifyReelOutcome(
+                shortcode=code,
+                status="skipped",
+                tags=existing_tags,
+            )
+
+        reel = self.repo.get_reel(code)
+        if reel is None:
+            return ClassifyReelOutcome(
+                shortcode=code,
+                status="failed",
+                error=f"Reel {code!r} not found in ig_reels",
+            )
+        if not reel.dropbox_path:
+            return ClassifyReelOutcome(
+                shortcode=code,
+                creator_handle=reel.creator_handle,
+                status="failed",
+                error=f"Reel {code!r} has no dropbox_path",
+            )
+
+        try:
+            video_bytes = self.storage.read_bytes(reel.dropbox_path)
+            existing_pillar = self.repo.get_dissection_pillar(code)
+            tags = self.classifier.classify(
+                reel, video_bytes, existing_pillar=existing_pillar
+            )
+            saved = self.repo.upsert_visual_tags(tags, preserve_manual=not force)
+            return ClassifyReelOutcome(
+                shortcode=code,
+                creator_handle=reel.creator_handle,
+                status="classified",
+                tags=saved,
+            )
+        except Exception as exc:  # noqa: BLE001 - isolate per-reel failures
+            return ClassifyReelOutcome(
+                shortcode=code,
+                creator_handle=reel.creator_handle,
+                status="failed",
+                error=f"{type(exc).__name__}: {exc}",
+            )
+
+    def classify_batch(
+        self,
+        limit: int = 25,
+        diverse_creators: bool = True,
+        handle: Optional[str] = None,
+        force: bool = False,
+        reclassify_existing: bool = False,
+        workers: int = 5,
+    ) -> ClassifyBatchResult:
+        """Classify up to ``limit`` unclassified (or existing auto-tagged) reels."""
+        if reclassify_existing:
+            targets = self.repo.list_classified_reels(limit=limit, handle=handle)
+        elif force:
+            targets = self.repo.search_reels(handle=handle, limit=limit)
+        else:
+            targets = self.repo.list_unclassified_reels(
+                limit=limit, diverse_creators=diverse_creators, handle=handle
+            )
+
+        def _run_one(target: ReelRecord) -> ClassifyReelOutcome:
+            return self.classify_reel(
+                target.shortcode,
+                force=force,
+                reclassify_auto=reclassify_existing,
+            )
+
+        if workers <= 1 or len(targets) <= 1:
+            outcomes = [_run_one(t) for t in targets]
+        else:
+            with ThreadPoolExecutor(max_workers=min(workers, len(targets))) as pool:
+                outcomes = list(pool.map(_run_one, targets))
+
+        summary = ClassifyBatchResult(requested=limit)
+        for outcome in outcomes:
+            if outcome.status == "classified":
+                summary.classified.append(outcome)
+                summary.classified_count += 1
+            elif outcome.status == "skipped":
+                summary.skipped.append(outcome)
+                summary.skipped_count += 1
+            else:
+                summary.failed.append(outcome)
+                summary.failed_count += 1
+        return summary
+
 
 def build_storage(settings: Settings) -> DropboxStorage:
     """Construct local or API Dropbox storage from settings."""
@@ -325,10 +443,15 @@ def build_service(settings: Optional[Settings] = None) -> ReelIngestionService:
     if not cfg.openai_api_key:
         raise RuntimeError("OPENAI_API_KEY is required")
 
+    openai_client = OpenAI(api_key=cfg.openai_api_key)
     scraper = ApifyScraperClient(cfg.apify_api_key)
     transcriber = WhisperTranscriber(
-        client=OpenAI(api_key=cfg.openai_api_key),
+        client=openai_client,
         model=cfg.whisper_model,
+    )
+    classifier = OpenAIReelVisualClassifier(
+        client=openai_client,
+        model=cfg.vision_model,
     )
     storage = build_storage(cfg)
     repo = SupabaseReelRepository(cfg.supabase_url, cfg.supabase_service_role_key)
@@ -341,4 +464,6 @@ def build_service(settings: Optional[Settings] = None) -> ReelIngestionService:
         min_budget_usd=cfg.min_apify_budget_usd,
         notion=notion,
         default_notion_database_id=cfg.notion_reference_database_id,
+        classifier=classifier,
+        auto_classify_on_ingest=cfg.auto_classify_on_ingest,
     )

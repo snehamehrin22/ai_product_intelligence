@@ -1,6 +1,32 @@
 import React from "react";
-import { AbsoluteFill, Img, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Img, interpolate, OffthreadVideo, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { CutawayCard } from "../types";
+
+const isVideoAsset = (filename?: string | null): boolean =>
+  Boolean(filename && /\.(mp4|mov|m4v|webm)$/i.test(filename));
+
+const WHITE_OUTLINE_SHADOW =
+  "-3px -3px 0 #111111, 3px -3px 0 #111111, -3px 3px 0 #111111, 3px 3px 0 #111111, " +
+  "0 -3px 0 #111111, 0 3px 0 #111111, -3px 0 0 #111111, 3px 0 0 #111111, " +
+  "0 6px 16px rgba(0,0,0,0.22)";
+
+const MediaFill: React.FC<{
+  filename: string;
+  mediaBaseUrl: string;
+  scale?: number;
+}> = ({ filename, mediaBaseUrl, scale = 1.0 }) => {
+  const src = `${mediaBaseUrl}/${encodeURIComponent(filename)}`;
+  const style: React.CSSProperties = {
+    width: "100%",
+    height: "100%",
+    objectFit: "cover",
+    transform: `scale(${scale})`,
+  };
+  if (isVideoAsset(filename)) {
+    return <OffthreadVideo src={src} muted style={style} />;
+  }
+  return <Img src={src} style={style} />;
+};
 
 const GridBackdrop: React.FC<{ bgHex: string }> = ({ bgHex }) => (
   <AbsoluteFill
@@ -494,14 +520,190 @@ export const CutawayCardView: React.FC<{
     );
   }
 
-  // 6. Default framed photo_card
-  const photoScale = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.0, 1.06], {
+  // 6. Signature Intro Badge Card ("This is" + tilted cream script ribbon overlapping photo/video)
+  if (card.card_type === "intro_badge_card") {
+    const mediaScale = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.0, 1.05], {
+      extrapolateRight: "clamp",
+    });
+    const ribbonSpring = spring({
+      frame: Math.max(0, frame - 4),
+      fps,
+      config: { damping: 12, stiffness: 210, mass: 0.6 },
+    });
+    return (
+      <AbsoluteFill style={{ backgroundColor: card.background_hex || "#9AD0F5", opacity: fadeOut }}>
+        {card.asset_filename ? (
+          <div
+            style={{
+              position: "absolute",
+              top: "23%",
+              left: "18%",
+              width: "64%",
+              height: "56%",
+              overflow: "hidden",
+              borderRadius: 10,
+              boxShadow: "0 20px 50px rgba(17, 24, 39, 0.20)",
+              transform: `translateY(${slideY}px)`,
+              opacity: enterSpring,
+            }}
+          >
+            <MediaFill filename={card.asset_filename} mediaBaseUrl={mediaBaseUrl} scale={mediaScale} />
+          </div>
+        ) : null}
+
+        {/* Top-left bold white outlined setup word ("This is") */}
+        <div
+          style={{
+            position: "absolute",
+            top: "17.5%",
+            left: "13%",
+            color: "#FFFFFF",
+            fontFamily: "Montserrat, 'Helvetica Neue', Arial, sans-serif",
+            fontSize: 68,
+            fontWeight: 900,
+            letterSpacing: -1,
+            textShadow: WHITE_OUTLINE_SHADOW,
+            transform: `translateY(${slideY}px)`,
+            opacity: enterSpring,
+          }}
+        >
+          {card.badge_text || "This is"}
+        </div>
+
+        {/* Top-right tilted warm cream ribbon with burgundy script title */}
+        {card.title ? (
+          <div
+            style={{
+              position: "absolute",
+              top: "18.5%",
+              right: "10%",
+              backgroundColor: "#F5EFE1",
+              padding: "10px 34px 14px 34px",
+              borderRadius: 12,
+              boxShadow: "0 12px 28px rgba(17, 24, 39, 0.22)",
+              transform: `rotate(-7deg) scale(${interpolate(ribbonSpring, [0, 1], [0.75, 1])})`,
+              opacity: ribbonSpring,
+              maxWidth: "56%",
+            }}
+          >
+            <div
+              style={{
+                color: "#7A121C",
+                fontFamily: "'Snell Roundhand', 'Brush Script MT', 'Romanesco', cursive",
+                fontSize: Math.min(70, card.title_size_px || 66),
+                fontWeight: 700,
+                lineHeight: 1.05,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {card.title}
+            </div>
+          </div>
+        ) : null}
+
+        {card.show_star_doodle ? (
+          <svg
+            width="64"
+            height="64"
+            viewBox="0 0 100 100"
+            style={{
+              position: "absolute",
+              left: "11%",
+              bottom: "20%",
+              transform: `rotate(-14deg) scale(${ribbonSpring})`,
+            }}
+          >
+            <path
+              d="M50 4 L60 40 L96 50 L60 60 L50 96 L40 60 L4 50 L40 40 Z"
+              fill="#7A121C"
+            />
+          </svg>
+        ) : null}
+      </AbsoluteFill>
+    );
+  }
+
+  // 7. Signature 2x2 Collage Grid Card on solid pastel backdrop
+  if (card.card_type === "collage_grid_card") {
+    const tiles = (card.collage_filenames && card.collage_filenames.length > 0
+      ? card.collage_filenames
+      : card.asset_filename
+        ? [card.asset_filename]
+        : []
+    ).slice(0, 4);
+    const isWhiteTitle = (card.title_color_hex || "#FFFFFF").toUpperCase() === "#FFFFFF";
+    return (
+      <AbsoluteFill style={{ backgroundColor: card.background_hex || "#9AD0F5", opacity: fadeOut }}>
+        {card.title ? (
+          <div
+            style={{
+              position: "absolute",
+              top: "14.5%",
+              left: "8%",
+              right: "8%",
+              textAlign: "center",
+              color: card.title_color_hex || "#FFFFFF",
+              fontFamily: "Montserrat, 'Helvetica Neue', Arial, sans-serif",
+              fontSize: Math.min(68, (card.title_size_px || 58) + 6),
+              fontWeight: 900,
+              letterSpacing: -0.8,
+              lineHeight: 1.12,
+              textShadow: isWhiteTitle ? WHITE_OUTLINE_SHADOW : undefined,
+              transform: `translateY(${slideY}px)`,
+              opacity: enterSpring,
+            }}
+          >
+            {card.title}
+          </div>
+        ) : null}
+
+        <div
+          style={{
+            position: "absolute",
+            top: "24%",
+            left: "11%",
+            width: "78%",
+            height: "54%",
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gridTemplateRows: "1fr 1fr",
+            gap: 14,
+          }}
+        >
+          {tiles.map((filename, idx) => {
+            const tileSpring = spring({
+              frame: Math.max(0, frame - idx * 3),
+              fps,
+              config: { damping: 14, stiffness: 210, mass: 0.6 },
+            });
+            return (
+              <div
+                key={`${filename}-${idx}`}
+                style={{
+                  overflow: "hidden",
+                  borderRadius: 10,
+                  boxShadow: "0 12px 26px rgba(17, 24, 39, 0.16)",
+                  transform: `scale(${interpolate(tileSpring, [0, 1], [0.88, 1])})`,
+                  opacity: tileSpring,
+                }}
+              >
+                <MediaFill filename={filename} mediaBaseUrl={mediaBaseUrl} scale={1.02} />
+              </div>
+            );
+          })}
+        </div>
+      </AbsoluteFill>
+    );
+  }
+
+  // 8. Default clean pastel framed photo_card (supports both photos and muted MP4 B-roll)
+  const photoScale = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.0, 1.05], {
     extrapolateRight: "clamp",
   });
+  const isWhiteTitle = (card.title_color_hex || "#FFFFFF").toUpperCase() === "#FFFFFF";
 
   return (
-    <AbsoluteFill style={{ opacity: fadeOut }}>
-      <GridBackdrop bgHex={card.background_hex} />
+    <AbsoluteFill style={{ backgroundColor: card.background_hex || "#9AD0F5", opacity: fadeOut }}>
       {card.title ? (
         <div
           style={{
@@ -512,11 +714,13 @@ export const CutawayCardView: React.FC<{
             transform: `translateY(calc(-50% + ${slideY}px))`,
             opacity: enterSpring,
             textAlign: "center",
-            color: card.title_color_hex || "#111827",
-            fontFamily: `${card.title_font_family || "Montserrat"}, system-ui, sans-serif`,
-            fontSize: card.title_size_px || 68,
-            fontWeight: 800,
-            lineHeight: 1.15,
+            color: card.title_color_hex || "#FFFFFF",
+            fontFamily: `${card.title_font_family || "Montserrat"}, 'Helvetica Neue', Arial, sans-serif`,
+            fontSize: (card.title_size_px || 62) + 6,
+            fontWeight: 900,
+            letterSpacing: -0.8,
+            lineHeight: 1.12,
+            textShadow: isWhiteTitle ? WHITE_OUTLINE_SHADOW : undefined,
           }}
         >
           {card.title}
@@ -525,8 +729,8 @@ export const CutawayCardView: React.FC<{
 
       {card.show_star_doodle ? (
         <svg
-          width="68"
-          height="68"
+          width="64"
+          height="64"
           viewBox="0 0 100 100"
           style={{
             position: "absolute",
@@ -537,7 +741,7 @@ export const CutawayCardView: React.FC<{
         >
           <path
             d="M50 4 L60 40 L96 50 L60 60 L50 96 L40 60 L4 50 L40 40 Z"
-            fill={card.title_color_hex || "#111827"}
+            fill="#7A121C"
           />
         </svg>
       ) : null}
@@ -546,29 +750,21 @@ export const CutawayCardView: React.FC<{
         <div
           style={{
             position: "absolute",
-            top: "31%",
-            left: "14%",
-            right: "14%",
-            bottom: "18%",
+            top: "25%",
+            left: "17%",
+            right: "17%",
+            bottom: "19%",
             display: "flex",
             justifyContent: "center",
-            alignItems: "flex-start",
+            alignItems: "center",
             overflow: "hidden",
-            borderRadius: 28,
-            boxShadow: "0 22px 48px rgba(0,0,0,0.18)",
+            borderRadius: 12,
+            boxShadow: "0 22px 48px rgba(17, 24, 39, 0.20)",
             transform: `translateY(${slideY}px)`,
             opacity: enterSpring,
           }}
         >
-          <Img
-            src={`${mediaBaseUrl}/${encodeURIComponent(card.asset_filename)}`}
-            style={{
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-              transform: `scale(${photoScale})`,
-            }}
-          />
+          <MediaFill filename={card.asset_filename} mediaBaseUrl={mediaBaseUrl} scale={photoScale} />
         </div>
       ) : null}
     </AbsoluteFill>

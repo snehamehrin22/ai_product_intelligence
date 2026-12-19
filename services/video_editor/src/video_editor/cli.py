@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from pathlib import Path
 from typing import List, Optional
 
 import uvicorn
@@ -22,6 +23,23 @@ def _build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument("--name", required=True, help="Style name (e.g. little-ghosts)")
     p_analyze.add_argument("--shortcode", default=None, help="Optional Instagram shortcode")
     p_analyze.add_argument("--force", action="store_true", help="Re-analyze even if hash is cached")
+
+    p_analyze_local = sub.add_parser(
+        "analyze-local",
+        help="Analyze one or more local reference videos into a composite saved style",
+    )
+    p_analyze_local.add_argument("videos", nargs="+", help="Local paths to reference videos")
+    p_analyze_local.add_argument("--name", required=True, help="Style name (e.g. business-audits-talking)")
+    p_analyze_local.add_argument(
+        "--source-labels", nargs="*", default=[], help="Optional Dropbox labels matching each video"
+    )
+    p_analyze_local.add_argument(
+        "--export-md", default=None, help="Optional path to write Markdown style playbook"
+    )
+    p_analyze_local.add_argument("--max-shots", type=int, default=12)
+
+    p_guide = sub.add_parser("guidelines", help="Print Markdown style playbook for a saved style")
+    p_guide.add_argument("name", help="Style name")
 
     p_styles = sub.add_parser("styles", help="List saved reference styles")
     p_styles.add_argument("--limit", type=int, default=20)
@@ -77,6 +95,22 @@ def main(argv: Optional[List[str]] = None) -> None:
             force=args.force,
         )
         print(rec.model_dump_json(indent=2))
+    elif args.command == "analyze-local":
+        paths = [Path(p) for p in args.videos]
+        labels = list(args.source_labels)
+        if len(labels) != len(paths):
+            labels = [str(p) for p in paths]
+        export_md = Path(args.export_md) if args.export_md else None
+        rec = svc.analyze_local_references(
+            local_videos=list(zip(paths, labels)),
+            name=args.name,
+            export_markdown_path=export_md,
+            upload_sheet=False,
+            max_shots_per_video=args.max_shots,
+        )
+        print(rec.model_dump_json(indent=2))
+    elif args.command == "guidelines":
+        print(svc.get_style_guidelines(args.name))
     elif args.command == "styles":
         print(json.dumps([s.model_dump(mode="json") for s in svc.list_styles(args.limit)], indent=2))
     elif args.command == "edit":

@@ -12,7 +12,13 @@ from pydantic import BaseModel, Field
 from .config import Settings, get_settings
 from .mcp_server import create_mcp_server
 from .pipeline import ReelIngestionService, build_service
-from .schemas import IngestReelResult, JobRecord, ReelRecord
+from .schemas import (
+    IngestReelResult,
+    JobRecord,
+    ReelRecord,
+    ReelVisualTagsRecord,
+    ReferenceReelRecord,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +43,20 @@ class NotionSyncRequest(BaseModel):
     top_n: int = Field(3, ge=1, le=20)
     scan_limit: int = Field(20, ge=1, le=100)
     force: bool = False
+
+
+class TagReelRequest(BaseModel):
+    visual_format: Optional[str] = None
+    audio_format: Optional[str] = None
+    editing_patterns: Optional[List[str]] = None
+    caption_style: Optional[str] = None
+    setting: Optional[str] = None
+    primary_pillar: Optional[str] = None
+    topic_tags: Optional[List[str]] = None
+    topic_summary: Optional[str] = None
+    reference_tier: Optional[str] = None
+    user_notes: Optional[str] = None
+    editing_notes: Optional[str] = None
 
 
 def _verify_bearer(auth_header: Optional[str], expected_key: str) -> bool:
@@ -258,6 +278,51 @@ def create_app(
             min_outlier_ratio=min_outlier_ratio,
             limit=limit,
         )
+
+    @app.get(
+        "/v1/references",
+        response_model=List[ReferenceReelRecord],
+        dependencies=[Depends(require_auth)],
+    )
+    def find_references_endpoint(
+        visual_format: Optional[str] = Query(None),
+        audio_format: Optional[str] = Query(None),
+        editing_patterns: Optional[List[str]] = Query(None),
+        caption_style: Optional[str] = Query(None),
+        primary_pillar: Optional[str] = Query(None),
+        topic: Optional[str] = Query(None),
+        handle: Optional[str] = Query(None),
+        min_outlier_ratio: Optional[float] = Query(None),
+        max_avg_shot_seconds: Optional[float] = Query(None),
+        reference_tier: Optional[str] = Query(None),
+        limit: int = Query(20, ge=1, le=100),
+    ):
+        svc = service_factory()
+        return svc.repo.find_references(
+            visual_format=visual_format,
+            audio_format=audio_format,
+            editing_patterns=editing_patterns,
+            caption_style=caption_style,
+            primary_pillar=primary_pillar,
+            topic=topic,
+            handle=handle,
+            min_outlier_ratio=min_outlier_ratio,
+            max_avg_shot_seconds=max_avg_shot_seconds,
+            reference_tier=reference_tier,
+            limit=limit,
+        )
+
+    @app.patch(
+        "/v1/reels/{shortcode}/tags",
+        response_model=ReelVisualTagsRecord,
+        dependencies=[Depends(require_auth)],
+    )
+    def tag_reel_endpoint(shortcode: str, body: TagReelRequest):
+        svc = service_factory()
+        try:
+            return svc.repo.tag_reel(shortcode, **body.model_dump(exclude_none=True))
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     app.mount("/mcp", mcp_http_app)
     return app

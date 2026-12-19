@@ -204,3 +204,318 @@ class JobRecord(BaseModel):
     error: Optional[str] = None
     created_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
+
+
+# ---------------------------------------------------------------------------
+# 3-layer visual, editing-pattern, and topic classification schemas
+# ---------------------------------------------------------------------------
+
+VisualFormat = Literal[
+    "talking_head",
+    "voiceover_broll",
+    "talking_head_with_broll",
+    "green_screen",
+    "screen_recording",
+    "walkthrough_vlog",
+    "text_on_broll",
+    "interview_or_clip",
+]
+
+AudioFormat = Literal[
+    "direct_to_camera",
+    "voiceover",
+    "music_text_only",
+    "dialogue",
+    "mixed",
+]
+
+EditingPattern = Literal[
+    "cutaway_cards",
+    "screenshot_receipts",
+    "broll_inserts",
+    "jump_cuts",
+    "zoom_punch_ins",
+    "split_screen",
+    "picture_in_picture",
+    "motion_graphics",
+    "props_or_whiteboard",
+    "multi_angle",
+    "archival_or_movie_clips",
+    "text_callouts",
+    "screen_overlays",
+]
+
+CaptionStyle = Literal[
+    "word_by_word_pop",
+    "phrase_captions",
+    "minimal_clean",
+    "editorial_headline_cards",
+    "kinetic_typography",
+    "none",
+]
+
+VisualSetting = Literal[
+    "desk_studio",
+    "standing_mic",
+    "walking_outdoor",
+    "car",
+    "cafe_or_venue",
+    "broll_only",
+    "screen_only",
+    "other",
+]
+
+PrimaryPillar = Literal[
+    "ai",
+    "business_audit",
+    "app_audit",
+    "growth_in_the_wild",
+    "personal",
+    "data",
+    "other",
+]
+
+ReferenceTier = Literal["gold", "silver", "archive"]
+
+VALID_VISUAL_FORMATS: tuple[str, ...] = (
+    "talking_head",
+    "voiceover_broll",
+    "talking_head_with_broll",
+    "green_screen",
+    "screen_recording",
+    "walkthrough_vlog",
+    "text_on_broll",
+    "interview_or_clip",
+)
+
+VALID_AUDIO_FORMATS: tuple[str, ...] = (
+    "direct_to_camera",
+    "voiceover",
+    "music_text_only",
+    "dialogue",
+    "mixed",
+)
+
+VALID_EDITING_PATTERNS: tuple[str, ...] = (
+    "cutaway_cards",
+    "screenshot_receipts",
+    "broll_inserts",
+    "jump_cuts",
+    "zoom_punch_ins",
+    "split_screen",
+    "picture_in_picture",
+    "motion_graphics",
+    "props_or_whiteboard",
+    "multi_angle",
+    "archival_or_movie_clips",
+    "text_callouts",
+    "screen_overlays",
+)
+
+VALID_CAPTION_STYLES: tuple[str, ...] = (
+    "word_by_word_pop",
+    "phrase_captions",
+    "minimal_clean",
+    "editorial_headline_cards",
+    "kinetic_typography",
+    "none",
+)
+
+VALID_SETTINGS: tuple[str, ...] = (
+    "desk_studio",
+    "standing_mic",
+    "walking_outdoor",
+    "car",
+    "cafe_or_venue",
+    "broll_only",
+    "screen_only",
+    "other",
+)
+
+VALID_PRIMARY_PILLARS: tuple[str, ...] = (
+    "ai",
+    "business_audit",
+    "app_audit",
+    "growth_in_the_wild",
+    "personal",
+    "data",
+    "other",
+)
+
+VALID_REFERENCE_TIERS: tuple[str, ...] = ("gold", "silver", "archive")
+
+
+def _normalize_topic_tag(raw: str) -> str:
+    cleaned = re.sub(r"[^a-z0-9]+", "_", raw.strip().lower()).strip("_")
+    return cleaned[:40]
+
+
+def _normalize_editing_patterns(values: List[str]) -> List[str]:
+    allowed = set(VALID_EDITING_PATTERNS)
+    out: List[str] = []
+    for item in values or []:
+        key = str(item).strip().lower().replace("-", "_").replace(" ", "_")
+        if key in allowed and key not in out:
+            out.append(key)
+    return out
+
+
+def _normalize_topic_tags(values: List[str], max_items: int = 8) -> List[str]:
+    out: List[str] = []
+    for item in values or []:
+        norm = _normalize_topic_tag(str(item))
+        if norm and norm not in out:
+            out.append(norm)
+        if len(out) >= max_items:
+            break
+    return out
+
+
+class VideoTelemetry(BaseModel):
+    """Deterministic pacing metrics extracted with ffprobe/ffmpeg."""
+
+    duration_seconds: float = Field(..., ge=0.0)
+    shot_count: int = Field(..., ge=1)
+    avg_shot_seconds: float = Field(..., ge=0.0)
+    cuts_per_minute: float = Field(..., ge=0.0)
+
+
+class VisionClassificationOutput(BaseModel):
+    """Structured output returned by the vision + text LLM classifier."""
+
+    visual_format: VisualFormat
+    audio_format: AudioFormat
+    editing_patterns: List[str] = Field(default_factory=list)
+    caption_style: CaptionStyle = "none"
+    setting: VisualSetting = "other"
+    editing_notes: str = ""
+    primary_pillar: PrimaryPillar = "other"
+    topic_tags: List[str] = Field(default_factory=list)
+    topic_summary: str = ""
+
+    @field_validator("editing_patterns", mode="before")
+    @classmethod
+    def _clean_editing_patterns(cls, value: Any) -> List[str]:
+        if not isinstance(value, list):
+            return []
+        return _normalize_editing_patterns([str(v) for v in value])
+
+    @field_validator("topic_tags", mode="before")
+    @classmethod
+    def _clean_topic_tags(cls, value: Any) -> List[str]:
+        if not isinstance(value, list):
+            return []
+        return _normalize_topic_tags([str(v) for v in value], max_items=8)
+
+
+class ReelVisualTagsRecord(BaseModel):
+    """Row representation for `ig_reel_visual_tags`."""
+
+    shortcode: str
+    visual_format: VisualFormat
+    audio_format: AudioFormat
+    editing_patterns: List[str] = Field(default_factory=list)
+    caption_style: CaptionStyle = "none"
+    setting: VisualSetting = "other"
+    avg_shot_seconds: Optional[float] = None
+    cuts_per_minute: Optional[float] = None
+    shot_count: Optional[int] = None
+    editing_notes: str = ""
+    primary_pillar: PrimaryPillar = "other"
+    topic_tags: List[str] = Field(default_factory=list)
+    topic_summary: str = ""
+    reference_tier: Optional[ReferenceTier] = None
+    user_notes: str = ""
+    classification_source: Literal["vision_auto", "manual"] = "vision_auto"
+    model_used: Optional[str] = None
+    classified_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    @field_validator("editing_patterns", mode="before")
+    @classmethod
+    def _clean_editing_patterns(cls, value: Any) -> List[str]:
+        if not isinstance(value, list):
+            return []
+        return _normalize_editing_patterns([str(v) for v in value])
+
+    @field_validator("topic_tags", mode="before")
+    @classmethod
+    def _clean_topic_tags(cls, value: Any) -> List[str]:
+        if not isinstance(value, list):
+            return []
+        return _normalize_topic_tags([str(v) for v in value], max_items=8)
+
+
+class ReferenceReelRecord(BaseModel):
+    """Row representation for the `ig_reference_library` view."""
+
+    shortcode: str
+    creator_handle: str
+    url: str
+    posted_at: Optional[str] = None
+    views: int = Field(..., ge=0)
+    likes: Optional[int] = None
+    comments: Optional[int] = None
+    duration_seconds: Optional[float] = None
+    outlier_ratio: Optional[float] = None
+    caption: str = ""
+    script: Optional[str] = None
+    dropbox_path: Optional[str] = None
+    ingested_at: Optional[datetime] = None
+
+    visual_format: Optional[str] = None
+    audio_format: Optional[str] = None
+    editing_patterns: List[str] = Field(default_factory=list)
+    caption_style: Optional[str] = None
+    setting: Optional[str] = None
+    avg_shot_seconds: Optional[float] = None
+    cuts_per_minute: Optional[float] = None
+    shot_count: Optional[int] = None
+    editing_notes: str = ""
+
+    primary_pillar: Optional[str] = None
+    secondary_pillar: Optional[str] = None
+    topic_tags: List[str] = Field(default_factory=list)
+    topic_summary: str = ""
+    hook_move: Optional[str] = None
+    hook_formula: Optional[str] = None
+    hook_text: Optional[str] = None
+    narrative_shape: Optional[str] = None
+    thesis: Optional[str] = None
+
+    reference_tier: Optional[str] = None
+    user_notes: str = ""
+    classification_source: Optional[str] = None
+    classified_at: Optional[datetime] = None
+
+    @field_validator("editing_patterns", "topic_tags", mode="before")
+    @classmethod
+    def _none_to_list(cls, value: Any) -> List[str]:
+        return list(value) if isinstance(value, list) else []
+
+    @field_validator("editing_notes", "topic_summary", "user_notes", "caption", mode="before")
+    @classmethod
+    def _none_to_str(cls, value: Any) -> str:
+        return "" if value is None else str(value)
+
+
+class ClassifyReelOutcome(BaseModel):
+    """Per-reel outcome from visual + topic classification."""
+
+    shortcode: str
+    creator_handle: str = ""
+    status: Literal["classified", "skipped", "failed"]
+    tags: Optional[ReelVisualTagsRecord] = None
+    error: Optional[str] = None
+
+
+class ClassifyBatchResult(BaseModel):
+    """Summary of classifying a batch of reels."""
+
+    requested: int
+    classified_count: int = 0
+    skipped_count: int = 0
+    failed_count: int = 0
+    classified: List[ClassifyReelOutcome] = Field(default_factory=list)
+    skipped: List[ClassifyReelOutcome] = Field(default_factory=list)
+    failed: List[ClassifyReelOutcome] = Field(default_factory=list)

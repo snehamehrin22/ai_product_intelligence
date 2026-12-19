@@ -37,6 +37,9 @@ class VideoEditorRepository(Protocol):
         style_spec: VideoStyleSpec,
         contact_sheet_dropbox_path: Optional[str] = None,
         reference_reel_shortcode: Optional[str] = None,
+        source_dropbox_paths: Optional[List[str]] = None,
+        audio_sfx_profile: Optional[Dict[str, object]] = None,
+        guidelines_markdown: str = "",
     ) -> StyleRecord: ...
 
     def create_job(
@@ -130,6 +133,9 @@ class SupabaseVideoEditorRepository:
         style_spec: VideoStyleSpec,
         contact_sheet_dropbox_path: Optional[str] = None,
         reference_reel_shortcode: Optional[str] = None,
+        source_dropbox_paths: Optional[List[str]] = None,
+        audio_sfx_profile: Optional[Dict[str, object]] = None,
+        guidelines_markdown: str = "",
     ) -> StyleRecord:
         payload = {
             "name": name,
@@ -138,6 +144,13 @@ class SupabaseVideoEditorRepository:
             "content_hash": content_hash,
             "style_spec": style_spec.model_dump(mode="json"),
             "contact_sheet_dropbox_path": contact_sheet_dropbox_path,
+            "source_dropbox_paths": source_dropbox_paths
+            if source_dropbox_paths is not None
+            else (style_spec.source_references or [reference_dropbox_path]),
+            "audio_sfx_profile": audio_sfx_profile
+            if audio_sfx_profile is not None
+            else style_spec.audio_sfx_profile.model_dump(mode="json"),
+            "guidelines_markdown": guidelines_markdown or style_spec.guidelines_markdown,
             "updated_at": _now_iso(),
         }
         res = self._db.table("ve_styles").upsert(payload, on_conflict="name").execute()
@@ -244,6 +257,9 @@ class InMemoryVideoEditorRepository:
         style_spec: VideoStyleSpec,
         contact_sheet_dropbox_path: Optional[str] = None,
         reference_reel_shortcode: Optional[str] = None,
+        source_dropbox_paths: Optional[List[str]] = None,
+        audio_sfx_profile: Optional[Dict[str, object]] = None,
+        guidelines_markdown: str = "",
     ) -> StyleRecord:
         existing = self.get_style_by_name(name)
         now = datetime.now(timezone.utc)
@@ -255,6 +271,13 @@ class InMemoryVideoEditorRepository:
             content_hash=content_hash,
             style_spec=style_spec,
             contact_sheet_dropbox_path=contact_sheet_dropbox_path,
+            source_dropbox_paths=source_dropbox_paths
+            if source_dropbox_paths is not None
+            else (style_spec.source_references or [reference_dropbox_path]),
+            audio_sfx_profile=audio_sfx_profile
+            if audio_sfx_profile is not None
+            else style_spec.audio_sfx_profile.model_dump(mode="json"),
+            guidelines_markdown=guidelines_markdown or style_spec.guidelines_markdown,
             created_at=existing.created_at if existing else now,
             updated_at=now,
         )

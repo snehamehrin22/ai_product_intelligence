@@ -13,6 +13,7 @@ class DropboxStorage(Protocol):
     def relative_path(self, handle: str, posted_at: str, shortcode: str) -> str: ...
     def exists(self, rel_path: str) -> bool: ...
     def save(self, rel_path: str, data: bytes) -> str: ...
+    def read_bytes(self, stored_path: str) -> bytes: ...
 
 
 def build_relative_path(handle: str, posted_at: str, shortcode: str) -> str:
@@ -45,6 +46,30 @@ class LocalDropboxStorage:
         tmp.write_bytes(data)
         tmp.replace(target)
         return f"{self.logical_root}/{rel_path}"
+
+    def _resolve_stored_path(self, stored_path: str) -> Path:
+        cleaned = stored_path.strip().lstrip("/")
+        if cleaned.startswith("Sneha Mehrin/"):
+            cleaned = cleaned[len("Sneha Mehrin/") :]
+        logical_prefix = f"{self.logical_root}/"
+        if cleaned.startswith(logical_prefix):
+            cleaned = cleaned[len(logical_prefix) :]
+        parts = [p for p in cleaned.split("/") if p and p != "."]
+        if not parts or any(p == ".." for p in parts):
+            raise ValueError(f"Invalid Dropbox path: {stored_path!r}")
+        root_resolved = self.local_root.resolve()
+        target = (root_resolved / "/".join(parts)).resolve()
+        try:
+            target.relative_to(root_resolved)
+        except ValueError as exc:
+            raise ValueError(f"Resolved path escapes Dropbox root: {stored_path!r}") from exc
+        return target
+
+    def read_bytes(self, stored_path: str) -> bytes:
+        target = self._resolve_stored_path(stored_path)
+        if not target.is_file():
+            raise FileNotFoundError(f"Dropbox file not found: {stored_path}")
+        return target.read_bytes()
 
 
 class DropboxAPIStorage:
@@ -116,3 +141,53 @@ class DropboxAPIStorage:
                     raise
                 time.sleep(2.0 * attempt)
         raise RuntimeError("Unreachable Dropbox upload retry exit")
+
+    def _candidate_remote_paths(self, stored_path: str) -> list[str]:
+        cleaned = stored_path.strip().lstrip("/")
+        if not cleaned or any(p == ".." for p in cleaned.split("/")):
+            raise ValueError(f"Invalid Dropbox path: {stored_path!r}")
+
+        root_clean = self.root_path.strip("/")
+        candidates: list[str] = []
+
+        def _add(p: str) -> None:
+            norm = "/" + p.strip("/")
+            if norm not in candidates:
+                candidates.append(norm)
+
+        if cleaned.startswith(f"{root_clean}/"):
+            _add(cleaned)
+        else:
+            rel = cleaned
+            if rel.startswith("Instagram Reference/"):
+                rel = rel[len("Instagram Reference/") :]
+            _add(f"{root_clean}/{rel}")
+            _add(cleaned)
+        return candidates
+
+    def read_bytes(self, stored_path: str, retries: int = 3) -> bytes:
+        import requests
+
+        candidates = self._candidate_remote_paths(stored_path)
+        attempts = max(1, retries)
+        last_exc: Exception | None = None
+        for idx, remote in enumerate(candidates):
+            for attempt in range(1, attempts + 1):
+                try:
+                    _, resp = self._client.files_download(remote)  # type: ignore[attr-defined]
+                    return resp.content
+                except (OSError, requests.exceptions.RequestException) as exc:
+                    last_exc = exc
+                    if attempt >= attempts:
+                        raise
+                    time.sleep(2.0 * attempt)
+                except Exception as exc:  # noqa: BLE001
+                    last_exc = exc
+                    # Only try fallback candidate on path/not_found style errors
+                    if idx < len(candidates) - 1 and (
+                        "not_found" in str(exc).lower() or "ApiError" in type(exc).__name__
+                    ):
+                        break
+                    raise
+        assert last_exc is not None
+        raise last_exc

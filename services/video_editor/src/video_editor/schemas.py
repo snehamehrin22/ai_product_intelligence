@@ -148,6 +148,33 @@ class Pacing(BaseModel):
     cuts_per_minute: float
 
 
+class AudioSfxProfile(BaseModel):
+    """Observed or desired music + SFX profile for a reference style."""
+
+    uses_music_bed: bool = True
+    music_vibe: str = ""
+    music_volume_db: float = -24.0
+    sfx_density: Literal["none", "subtle", "moderate", "heavy"] = "moderate"
+    sfx_triggers: List[str] = Field(default_factory=list)
+    voice_pacing_notes: str = ""
+
+
+SfxKind = Literal[
+    "whoosh",
+    "pop",
+    "click",
+    "shutter",
+    "paper_flip",
+    "bass_hit",
+    "cash_register",
+    "keyboard",
+    "riser",
+    "chime",
+    "notification",
+    "rewind",
+]
+
+
 class VideoStyleSpec(BaseModel):
     """Reusable reference style specification."""
 
@@ -159,6 +186,11 @@ class VideoStyleSpec(BaseModel):
     palette: List[str] = Field(default_factory=list)
     caption_style: CaptionStyleSpec = Field(default_factory=CaptionStyleSpec)
     cutaway_card_style: CutawayCardStyleSpec = Field(default_factory=CutawayCardStyleSpec)
+    audio_sfx_profile: AudioSfxProfile = Field(default_factory=AudioSfxProfile)
+    source_references: List[str] = Field(default_factory=list)
+    editorial_devices: List[str] = Field(default_factory=list)
+    remotion_component_gaps: List[str] = Field(default_factory=list)
+    guidelines_markdown: str = ""
     shots: List[Shot] = Field(default_factory=list)
     audio: AudioInfo = Field(default_factory=AudioInfo)
     style_summary: str = ""
@@ -174,6 +206,9 @@ class StyleRecord(BaseModel):
     content_hash: str
     style_spec: VideoStyleSpec
     contact_sheet_dropbox_path: Optional[str] = None
+    source_dropbox_paths: List[str] = Field(default_factory=list)
+    audio_sfx_profile: Dict[str, Any] = Field(default_factory=dict)
+    guidelines_markdown: str = ""
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -219,6 +254,8 @@ class CutawayCard(BaseModel):
         "comparison_card",
         "notification_card",
         "checklist_card",
+        "intro_badge_card",
+        "collage_grid_card",
     ] = "photo_card"
     start_s: float = Field(..., ge=0.0)
     duration_s: float = Field(..., gt=0.2, le=10.0)
@@ -235,6 +272,8 @@ class CutawayCard(BaseModel):
     image_prompt: Optional[str] = None
     broll_dropbox_path: Optional[str] = None
     asset_filename: Optional[str] = None
+    collage_dropbox_paths: List[str] = Field(default_factory=list)
+    collage_filenames: List[str] = Field(default_factory=list)
     show_star_doodle: bool = False
 
 
@@ -246,15 +285,18 @@ class VideoBrollOverlay(BaseModel):
     duration_s: float = Field(..., ge=0.4, le=12.0)
     clip_start_s: float = Field(0.0, ge=0.0)
     dropbox_path: Optional[str] = None
+    video_prompt: Optional[str] = None
     asset_filename: Optional[str] = None
 
 
 class SfxCue(BaseModel):
     """Timed sound effect triggered on a visual transition or card entrance."""
 
-    kind: Literal["whoosh", "pop", "riser", "chime"]
+    kind: SfxKind
     at_s: float = Field(..., ge=0.0)
     volume: float = Field(0.32, ge=0.05, le=1.0)
+    prompt: Optional[str] = None
+    sfx_dropbox_path: Optional[str] = None
 
 
 class TitleOverlay(BaseModel):

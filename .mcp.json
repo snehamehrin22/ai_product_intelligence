@@ -1,0 +1,32 @@
+{
+  "mcpServers": {
+    "instagram-reels": {
+      "command": "infisical",
+      "args": [
+        "run",
+        "--silent",
+        "--",
+        "/Users/snehamehrin/Desktop/ai_product_intelligence/services/instagram_reels/.venv/bin/python",
+        "-m",
+        "instagram_reels.mcp_server"
+      ],
+      "env": {
+        "PYTHONPATH": "/Users/snehamehrin/Desktop/ai_product_intelligence/services/instagram_reels/src"
+      }
+    },
+    "video-editor": {
+      "command": "infisical",
+      "args": [
+        "run",
+        "--silent",
+        "--",
+        "/Users/snehamehrin/Desktop/ai_product_intelligence/services/video_editor/.venv/bin/python",
+        "-m",
+        "video_editor.mcp_server"
+      ],
+      "env": {
+        "PYTHONPATH": "/Users/snehamehrin/Desktop/ai_product_intelligence/services/video_editor/src"
+      }
+    }
+  }
+}
