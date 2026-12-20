@@ -354,6 +354,13 @@ def _cmd_rag_query(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    uvicorn.run("script_intelligence.api:app", host=args.host, port=args.port)
+    return 0
+
+
 def _cmd_run_pilot(args: argparse.Namespace) -> int:
     settings = get_settings()
     repo = _build_repo()
@@ -501,6 +508,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_pilot.add_argument("--frontier-model", default=None)
     p_pilot.add_argument("--out", default=None)
     p_pilot.set_defaults(func=_cmd_run_pilot)
+
+    p_serve = sub.add_parser("serve", help="Run FastAPI HTTP + Streamable HTTP /mcp server.")
+    p_serve.add_argument("--host", default="0.0.0.0")
+    p_serve.add_argument("--port", type=int, default=8080)
+    p_serve.set_defaults(func=_cmd_serve)
 
     return parser
 

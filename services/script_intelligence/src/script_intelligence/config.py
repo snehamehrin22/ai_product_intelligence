@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     si_embedding_model: str = ""
     si_frontier_model: str = ""
 
+    service_api_key: str = ""
+    mcp_path_token: str = ""
+
     @property
     def effective_gemini_key(self) -> str:
         return (self.gemini_api_key or self.google_api_key or "").strip()

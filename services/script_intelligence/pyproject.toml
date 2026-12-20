@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "Bottom-up pattern discovery for Instagram reel scripts (hooks, body frameworks, CTAs, pacing) stored in Supabase."
 requires-python = ">=3.11"
 dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
     "supabase>=2.10",
@@ -22,6 +24,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3",
+    "pytest-asyncio>=0.24",
 ]
 
 [project.scripts]
@@ -34,3 +37,5 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

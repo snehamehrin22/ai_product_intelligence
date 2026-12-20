@@ -63,15 +63,27 @@ infisical run -- env PYTHONPATH=services/script_intelligence/src services/script
 # Query Hybrid RAG from CLI
 infisical run -- env PYTHONPATH=services/script_intelligence/src services/script_intelligence/.venv/bin/script-intel rag query "café regulars phone numbers" --pillar business_audit --tone conversational_storyteller
 
-# Start FastMCP server (stdio) for Claude / Antigravity
+# Start FastMCP server (stdio) for local Claude / Antigravity
 infisical run -- env PYTHONPATH=services/script_intelligence/src services/script_intelligence/.venv/bin/script-intel-mcp
+
+# Start FastAPI HTTP + Streamable HTTP /mcp server (Railway / Cloud Run / remote Claude.ai)
+infisical run -- env PYTHONPATH=services/script_intelligence/src services/script_intelligence/.venv/bin/script-intel serve --port 8080
 ```
 
-MCP tools exposed in `src/script_intelligence/mcp_server.py`:
+MCP tools exposed in `src/script_intelligence/mcp_server.py` (and mounted at `/mcp` and optional `/mcp/<MCP_PATH_TOKEN>` in `src/script_intelligence/api.py`):
 - `retrieve_script_context(draft_or_idea, pillar, tone_mode, delivery_style, top_k)`
 - `list_patterns(dimension, pillar, tone_mode)`
 - `get_pattern_examples(pattern_slug, limit)`
 - `get_voice_os(pillar, tone_mode)`
+
+HTTP REST routes in `src/script_intelligence/api.py`:
+- `GET /health` (unauthenticated)
+- `POST /v1/rag/query`
+- `GET /v1/patterns`
+- `GET /v1/patterns/{pattern_slug}/examples`
+- `GET /v1/voice`
+
+Env vars for remote deployment: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY` (or Gemini key), `SERVICE_API_KEY` (Bearer auth for `/v1/*` and `/mcp`), and optional `MCP_PATH_TOKEN` (secret URL suffix for Claude.ai custom connectors).
 
 ## Bugs Found & Lessons Learned
 | Issue | Root cause | Fix / rule |
