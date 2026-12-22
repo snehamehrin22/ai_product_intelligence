@@ -10,7 +10,7 @@ from .web_runner import inspect_web_page as run_web_inspect
 from .web_runner import parse_capture_jsonl, run_web_audit
 
 _SERVER_INSTRUCTIONS = (
-    "Use `app-growth-tracking` to run end-to-end cross-platform growth audits:\n"
+    "Use `app-growth-tracking` to run end-to-end cross-platform growth audits and query the pattern library:\n"
     "1. Research the product (positioning, pricing, acquisition loops, public stack) and save initial "
     "metadata/findings with `save_growth_research`.\n"
     "2. Inspect the live website's links, buttons, and overlays with `inspect_web_page`, then walk key "
@@ -18,10 +18,13 @@ _SERVER_INSTRUCTIONS = (
     "3. Pull real app flows/screens from Mobbin MCP (when connected) and ground tactics in the 106 "
     "Growth.Design cognitive biases via `search_ux_psychology`.\n"
     "4. Read any uploaded Android emulator or iOS captures via `get_app_audit` (or upload new JSONL "
-    "with `ingest_mobile_capture`) and compare mobile telemetry against web + Mobbin screens.\n"
-    "5. Save joined Mobbin flows/screens, screen<->event links, screen<->psychology links, and insights "
-    "with `save_mobbin_and_psychology` (check the returned `skipped` counts).\n"
-    "6. Persist the synthesized markdown teardown report (with sources) via `save_growth_research`."
+    "with `ingest_mobile_capture`, which auto-links full events to Mobbin screens when `step_label == screen_slug`).\n"
+    "5. Save joined Mobbin flows/screens, screen<->event links, screen<->psychology links, and "
+    "flow/screen-linked strategies (`growth`, `ux`, `analytics`, `smb_steal`) via `save_mobbin_and_psychology` "
+    "(check `skipped` counts).\n"
+    "6. Persist the synthesized markdown teardown report (with sources) via `save_growth_research`.\n"
+    "7. Answer cross-app questions (which apps, tools, psychology biases, UX/growth strategies, tracked "
+    "screens, or full event payloads) using `query_pattern_library`."
 )
 
 
@@ -60,6 +63,7 @@ class MobbinScreenInput(BaseModel):
 
 class ScreenEventLinkInput(BaseModel):
     mobbin_screen_id: str = Field(..., min_length=1)
+    tracked_event_id: Optional[str] = Field(None, description="Optional UUID of the full tracked_events row (auto-matched if omitted)")
     surface: Literal["web", "webapp", "android", "ios"]
     step_label: str = ""
     vendor_key: str = Field(..., min_length=1)
@@ -79,9 +83,16 @@ class ScreenPsychologyLinkInput(BaseModel):
 
 class GrowthInsightInput(BaseModel):
     surface: Literal["web", "webapp", "android", "ios", "cross_platform"] = "cross_platform"
+    strategy_type: Literal["growth", "ux", "analytics", "smb_steal"] = Field(
+        "growth",
+        description="growth | ux | analytics | smb_steal",
+    )
     category: str = Field("growth", description="acquisition | activation | monetization | retention | analytics | experimentation | privacy")
     title: str = Field(..., min_length=1, description="Short unique title per app+surface (used for idempotent upsert)")
     evidence: str = Field(..., min_length=1, description="Supporting facts, event names, URLs, or Mobbin screen refs")
+    mobbin_flow_id: Optional[str] = Field(None, description="Optional canonical Mobbin flow ID this strategy applies to")
+    mobbin_screen_id: Optional[str] = Field(None, description="Optional canonical Mobbin screen ID this strategy applies to")
+    smb_steal: str = Field("", description="Actionable way a small business can copy this tactic")
     fact_status: Literal["fact", "inferred"] = "fact"
 
 
@@ -127,9 +138,12 @@ def create_mcp_server(
             "5. **Mobile telemetry comparison**: analyze any Android emulator or iOS capture data inside "
             "`get_app_audit` (flagging missing mobile capture if none exists yet and telling the user how to run "
             "`android/proxy.sh <slug> --upload`).\n"
-            "6. **Save everything to Supabase**: call `save_mobbin_and_psychology` (verify `skipped` counts are 0) "
+            "6. **Save everything to Supabase**: call `save_mobbin_and_psychology` (linking `growth`/`ux`/`smb_steal` "
+            "strategies to `mobbin_flow_id` and `mobbin_screen_id`, and verifying `skipped` counts are 0) "
             "and `save_growth_research` with categorized `growth_insights` (fact vs inferred) and a complete "
-            "`full_teardown` markdown `report` citing all URLs and Mobbin links."
+            "`full_teardown` markdown `report` citing all URLs and Mobbin links.\n"
+            "7. **Cross-app pattern queries**: use `query_pattern_library` to find matching screens, full events, "
+            "tools, UX psychology biases, and reusable small-business steals across all audited apps."
         )
 
     @server.tool()
@@ -156,6 +170,29 @@ def create_mcp_server(
         Valid categories: Information, Meaning, Time, Memory.
         """
         return repo_factory().search_psychology(query=query, category=category, limit=limit)
+
+    @server.tool()
+    def query_pattern_library(
+        query: Optional[str] = None,
+        app_slug: Optional[str] = None,
+        tool: Optional[str] = None,
+        psychology: Optional[str] = None,
+        strategy_type: Optional[Literal["growth", "ux", "analytics", "smb_steal"]] = None,
+        event_name: Optional[str] = None,
+        surface: Optional[Literal["web", "webapp", "android", "ios", "cross_platform"]] = None,
+        limit: int = 25,
+    ) -> Dict[str, Any]:
+        """Query across ALL audited apps, detected tools, UX/growth/SMB strategies, psychology biases, tracked screens, and full event payloads."""
+        return repo_factory().query_patterns(
+            query=query,
+            app_slug=app_slug,
+            tool=tool,
+            psychology=psychology,
+            strategy_type=strategy_type,
+            event_name=event_name,
+            surface=surface,
+            limit=limit,
+        )
 
     @server.tool()
     def inspect_web_page(

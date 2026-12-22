@@ -13,6 +13,17 @@ class GrowthRpcRepository(Protocol):
         category: Optional[str] = None,
         limit: int = 20,
     ) -> List[Dict[str, Any]]: ...
+    def query_patterns(
+        self,
+        query: Optional[str] = None,
+        app_slug: Optional[str] = None,
+        tool: Optional[str] = None,
+        psychology: Optional[str] = None,
+        strategy_type: Optional[str] = None,
+        event_name: Optional[str] = None,
+        surface: Optional[str] = None,
+        limit: int = 25,
+    ) -> Dict[str, Any]: ...
     def save_audit_bundle(self, payload: Dict[str, Any]) -> Dict[str, Any]: ...
 
 
@@ -55,6 +66,32 @@ class SupabaseRpcRepository:
             {"p_query": query, "p_category": category, "p_limit": limit},
         ).execute()
         return list(res.data or [])
+
+    def query_patterns(
+        self,
+        query: Optional[str] = None,
+        app_slug: Optional[str] = None,
+        tool: Optional[str] = None,
+        psychology: Optional[str] = None,
+        strategy_type: Optional[str] = None,
+        event_name: Optional[str] = None,
+        surface: Optional[str] = None,
+        limit: int = 25,
+    ) -> Dict[str, Any]:
+        res = self._client.rpc(
+            "ag_query_patterns",
+            {
+                "p_query": query,
+                "p_app_slug": app_slug,
+                "p_tool": tool,
+                "p_psychology": psychology,
+                "p_strategy_type": strategy_type,
+                "p_event_name": event_name,
+                "p_surface": surface,
+                "p_limit": limit,
+            },
+        ).execute()
+        return dict(res.data or {"apps": [], "screens": [], "strategies": [], "tools": []})
 
     def save_audit_bundle(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         res = self._client.rpc("ag_save_audit_bundle", {"p_payload": payload}).execute()
@@ -110,6 +147,99 @@ class InMemoryRpcRepository:
                 or q in r.get("slug", "").lower()
             ]
         return rows[:limit]
+
+    def query_patterns(
+        self,
+        query: Optional[str] = None,
+        app_slug: Optional[str] = None,
+        tool: Optional[str] = None,
+        psychology: Optional[str] = None,
+        strategy_type: Optional[str] = None,
+        event_name: Optional[str] = None,
+        surface: Optional[str] = None,
+        limit: int = 25,
+    ) -> Dict[str, Any]:
+        q = (query or "").strip().lower() or None
+        app_f = (app_slug or "").strip().lower() or None
+        tool_f = (tool or "").strip().lower() or None
+        psych_f = (psychology or "").strip().lower() or None
+        stype_f = (strategy_type or "").strip().lower() or None
+        ev_f = (event_name or "").strip().lower() or None
+        surf_f = (surface or "").strip().lower() or None
+
+        screens: List[Dict[str, Any]] = []
+        strategies: List[Dict[str, Any]] = []
+        tools: List[Dict[str, Any]] = []
+        apps_seen: Dict[str, str] = {}
+
+        for slug, bundle in self.audits.items():
+            if app_f and slug.lower() != app_f:
+                continue
+            app_name = bundle.get("app", {}).get("name", slug)
+            app_tools = bundle.get("detected_tools", [])
+            ev_links = bundle.get("screen_event_links", [])
+            psych_links = bundle.get("screen_psychology_links", [])
+            insights = bundle.get("growth_insights", [])
+
+            for t in app_tools:
+                if surf_f and t.get("surface", "").lower() != surf_f:
+                    continue
+                if tool_f and tool_f not in t.get("vendor_key", "").lower() and tool_f not in t.get("vendor_name", "").lower():
+                    continue
+                if q and q not in str(t).lower():
+                    continue
+                tools.append({"app_slug": slug, "app_name": app_name, **t})
+                apps_seen[slug] = app_name
+
+            for g in insights:
+                if surf_f and g.get("surface", "").lower() != surf_f:
+                    continue
+                if stype_f and g.get("strategy_type", "growth").lower() != stype_f:
+                    continue
+                if q and q not in str(g).lower():
+                    continue
+                strategies.append({"app_slug": slug, "app_name": app_name, **g})
+                apps_seen[slug] = app_name
+
+            for s in bundle.get("mobbin_screens", []):
+                sid = s.get("mobbin_screen_id")
+                s_evs = [l for l in ev_links if l.get("mobbin_screen_id") == sid]
+                s_psych = [p for p in psych_links if p.get("mobbin_screen_id") == sid]
+                s_strats = [
+                    g for g in insights
+                    if g.get("mobbin_screen_id") == sid
+                    or (not g.get("mobbin_screen_id") and s.get("mobbin_flow_id") and g.get("mobbin_flow_id") == s.get("mobbin_flow_id"))
+                ]
+                row = {
+                    "app_slug": slug,
+                    "app_name": app_name,
+                    **s,
+                    "linked_events": s_evs,
+                    "psychology_principles": s_psych,
+                    "linked_strategies": s_strats,
+                    "app_tools": app_tools,
+                }
+                if tool_f and not any(tool_f in str(t.get("vendor_key", "")).lower() or tool_f in str(t.get("vendor_name", "")).lower() for t in app_tools):
+                    continue
+                if psych_f and not any(psych_f in str(p.get("principle_slug", "")).lower() or psych_f in str(p.get("principle_name", "")).lower() for p in s_psych):
+                    continue
+                if ev_f and not any(ev_f in str(e.get("event_name", "")).lower() for e in s_evs):
+                    continue
+                if stype_f and not any(stype_f == str(g.get("strategy_type", "growth")).lower() for g in s_strats):
+                    continue
+                if surf_f and s.get("platform", "").lower() != surf_f and not any(e.get("surface", "").lower() == surf_f for e in s_evs):
+                    continue
+                if q and q not in str(row).lower():
+                    continue
+                screens.append(row)
+                apps_seen[slug] = app_name
+
+        return {
+            "apps": [{"slug": k, "name": v} for k, v in apps_seen.items()],
+            "screens": screens[:limit],
+            "strategies": strategies[:limit],
+            "tools": tools[:limit],
+        }
 
     def save_audit_bundle(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         self.saved_payloads.append(payload)

@@ -18,13 +18,44 @@ def _make_client() -> tuple[TestClient, InMemoryRpcRepository]:
             "oura": {
                 "app": {"slug": "oura", "name": "Oura Ring", "category": "Health"},
                 "audit_runs": [],
-                "detected_tools": [{"vendor_key": "segment"}],
+                "detected_tools": [{"vendor_key": "segment", "vendor_name": "Segment", "surface": "ios"}],
                 "tracked_events": [],
                 "mobbin_flows": [],
-                "mobbin_screens": [],
-                "screen_event_links": [],
-                "screen_psychology_links": [],
-                "growth_insights": [],
+                "mobbin_screens": [
+                    {
+                        "mobbin_screen_id": "scr-paywall-1",
+                        "mobbin_flow_id": "flow-onboarding",
+                        "screen_slug": "paywall_annual",
+                        "screen_title": "Select a membership",
+                        "platform": "ios",
+                    }
+                ],
+                "screen_event_links": [
+                    {
+                        "mobbin_screen_id": "scr-paywall-1",
+                        "surface": "ios",
+                        "vendor_key": "segment",
+                        "event_name": "Paywall Viewed",
+                    }
+                ],
+                "screen_psychology_links": [
+                    {
+                        "mobbin_screen_id": "scr-paywall-1",
+                        "principle_slug": "default-bias",
+                        "principle_name": "Default Bias",
+                    }
+                ],
+                "growth_insights": [
+                    {
+                        "surface": "cross_platform",
+                        "strategy_type": "growth",
+                        "category": "monetization",
+                        "title": "Pre-selected annual plan",
+                        "evidence": "Annual checked by default",
+                        "mobbin_screen_id": "scr-paywall-1",
+                        "smb_steal": "Default to your annual/retainer option",
+                    }
+                ],
                 "audit_reports": [],
             }
         },
@@ -148,6 +179,14 @@ def test_endpoints_research_inspect_and_capture_ingest():
         assert len(psych) == 1
         assert psych[0]["slug"] == "anchoring-bias"
 
+        pat = client.get(
+            "/v1/patterns?tool=segment&psychology=default-bias&strategy_type=growth&event_name=Paywall",
+            headers=auth,
+        ).json()
+        assert len(pat["screens"]) == 1
+        assert pat["screens"][0]["screen_slug"] == "paywall_annual"
+        assert pat["strategies"][0]["smb_steal"] == "Default to your annual/retainer option"
+
         insp = client.post(
             "/v1/inspect/web",
             headers=auth,
@@ -259,6 +298,7 @@ def test_mcp_tools_schemas_calls_and_prompt():
             "list_audited_apps",
             "get_app_audit",
             "search_ux_psychology",
+            "query_pattern_library",
             "inspect_web_page",
             "audit_website",
             "save_growth_research",
@@ -267,6 +307,22 @@ def test_mcp_tools_schemas_calls_and_prompt():
         }
         assert "$defs" in tools["save_mobbin_and_psychology"]["inputSchema"]
         assert "$defs" in tools["save_growth_research"]["inputSchema"]
+
+        qpl = client.post(
+            "/mcp/test-mcp-path-secret",
+            headers=headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 99,
+                "method": "tools/call",
+                "params": {
+                    "name": "query_pattern_library",
+                    "arguments": {"psychology": "default-bias", "strategy_type": "growth"},
+                },
+            },
+        )
+        assert qpl.status_code == 200
+        assert "paywall_annual" in qpl.text
 
         pl = client.post(
             "/mcp/test-mcp-path-secret",
@@ -317,9 +373,12 @@ def test_mcp_tools_schemas_calls_and_prompt():
                         "growth_insights": [
                             {
                                 "surface": "web",
+                                "strategy_type": "ux",
                                 "category": "activation",
                                 "title": "Quiz-led funnel",
                                 "evidence": "Landing CTA routes to goal quiz",
+                                "mobbin_screen_id": "scr-quiz-1",
+                                "smb_steal": "Replace generic contact forms with a 3-question quiz",
                                 "fact_status": "fact",
                             }
                         ],

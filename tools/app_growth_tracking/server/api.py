@@ -216,6 +216,28 @@ def create_app(
     ):
         return repo_factory().search_psychology(query=query, category=category, limit=limit)
 
+    @app.get("/v1/patterns", dependencies=[Depends(require_auth)])
+    def patterns_endpoint(
+        query: Optional[str] = Query(None),
+        app_slug: Optional[str] = Query(None),
+        tool: Optional[str] = Query(None),
+        psychology: Optional[str] = Query(None),
+        strategy_type: Optional[str] = Query(None),
+        event_name: Optional[str] = Query(None),
+        surface: Optional[str] = Query(None),
+        limit: int = Query(25, ge=1, le=100),
+    ):
+        return repo_factory().query_patterns(
+            query=query,
+            app_slug=app_slug,
+            tool=tool,
+            psychology=psychology,
+            strategy_type=strategy_type,
+            event_name=event_name,
+            surface=surface,
+            limit=limit,
+        )
+
     @app.post("/v1/inspect/web", dependencies=[Depends(require_auth)])
     async def web_inspect_endpoint(body: WebInspectRequest):
         return await asyncio.to_thread(
