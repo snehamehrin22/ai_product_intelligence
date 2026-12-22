@@ -4,8 +4,9 @@ Isolated Pixel 6 Android 13 (API 33) emulator (`funnel_capture`) with `mitmproxy
 
 ```bash
 # Run from tools/app_growth_tracking/
-android/proxy.sh oura                     # boots emulator + mitmproxy (:8080)
-android/mark.sh "onboarding_01_welcome"   # second terminal: label Mobbin screens
+android/proxy.sh oura                               # boots emulator + mitmproxy (:8080)
+android/proxy.sh oura --upload --auth-state logged_in  # auto-uploads to Railway/Supabase on Ctrl+C
+android/mark.sh "onboarding_01_welcome"             # second terminal: label Mobbin screens
 python core/show_events.py data/android_oura_*.jsonl --hosts
 ```
 

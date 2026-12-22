@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start mitmproxy for the sandboxed Android 13 emulator.
-# Usage: android/proxy.sh <app-name> [--ignore <host> ...] [--no-boot] [--avd <name>]
+# Usage: android/proxy.sh <app-name> [--ignore <host> ...] [--no-boot] [--avd <name>] [--upload] [--auth-state <logged_out|logged_in|mixed>]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -18,6 +18,8 @@ ADB="$ANDROID_HOME/platform-tools/adb"
 EMULATOR="$ANDROID_HOME/emulator/emulator"
 AVD="${AVD:-funnel_capture}"
 NO_BOOT=0
+UPLOAD=0
+AUTH_STATE="logged_out"
 
 APP=""
 IGNORE_ARGS=()
@@ -28,13 +30,16 @@ while [ $# -gt 0 ]; do
     --avd) shift; [ $# -gt 0 ] || { echo "--avd requires a name" >&2; exit 1; }; AVD="$1" ;;
     --avd=*) AVD="${1#--avd=}" ;;
     --no-boot) NO_BOOT=1 ;;
+    --upload) UPLOAD=1 ;;
+    --auth-state) shift; [ $# -gt 0 ] || { echo "--auth-state requires a value" >&2; exit 1; }; AUTH_STATE="$1" ;;
+    --auth-state=*) AUTH_STATE="${1#--auth-state=}" ;;
     -*) echo "Unknown option: $1" >&2; exit 1 ;;
     *) [ -z "$APP" ] && APP="$1" || { echo "Unexpected argument: $1" >&2; exit 1; } ;;
   esac
   shift
 done
 
-[ -n "$APP" ] || { echo "usage: android/proxy.sh <app-name> [--ignore <host> ...] [--no-boot] [--avd <name>]" >&2; exit 1; }
+[ -n "$APP" ] || { echo "usage: android/proxy.sh <app-name> [--ignore <host> ...] [--no-boot] [--avd <name>] [--upload] [--auth-state <logged_out|logged_in|mixed>]" >&2; exit 1; }
 
 if [ -n "${IGNORE_HOSTS:-}" ]; then
   IFS=',' read -r -a ENV_HOSTS <<< "$IGNORE_HOSTS"
@@ -63,6 +68,11 @@ cleanup() {
   if [ "$ATTACHED_RUNNING" -eq 1 ] && [ -x "$ADB" ]; then
     "$ADB" shell settings put global http_proxy :0 >/dev/null 2>&1 || true
     echo "Cleared emulator HTTP proxy."
+  fi
+  if [ "$UPLOAD" -eq 1 ] && [ -s "$FUNNEL_OUT" ]; then
+    echo "Uploading capture to Supabase via app-growth-tracking API..."
+    "$PYTHON" core/upload_capture.py --app "$APP" --surface android --events "$FUNNEL_OUT" --hosts "$FUNNEL_HOSTS_OUT" --auth-state "$AUTH_STATE" || \
+      echo "Auto-upload failed; retry manually with: $PYTHON core/upload_capture.py --app $APP --surface android --events $FUNNEL_OUT --hosts $FUNNEL_HOSTS_OUT --auth-state $AUTH_STATE" >&2
   fi
 }
 trap cleanup EXIT

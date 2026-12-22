@@ -82,6 +82,8 @@ class InMemoryRpcRepository:
                 "tool_count": len(bundle.get("detected_tools", [])),
                 "event_count": len(bundle.get("tracked_events", [])),
                 "screen_count": len(bundle.get("mobbin_screens", [])),
+                "insight_count": len(bundle.get("growth_insights", [])),
+                "report_count": len(bundle.get("audit_reports", [])),
             }
             for slug, bundle in self.audits.items()
         ]
@@ -125,6 +127,7 @@ class InMemoryRpcRepository:
                 "screen_event_links": [],
                 "screen_psychology_links": [],
                 "growth_insights": [],
+                "audit_reports": [],
             },
         )
         existing["app"] = {**existing["app"], **app}
@@ -137,10 +140,30 @@ class InMemoryRpcRepository:
             "mobbin_screens",
             "screen_event_links",
             "screen_psychology_links",
-            "growth_insights",
         ):
             items = payload.get(key) or []
             existing[key].extend(items)
+
+        insights_in = payload.get("growth_insights") or []
+        insight_map = {
+            (row.get("surface", "cross_platform"), row.get("title", "")): row
+            for row in existing.setdefault("growth_insights", [])
+        }
+        for item in insights_in:
+            k = (item.get("surface", "cross_platform"), item.get("title", ""))
+            insight_map[k] = {**insight_map.get(k, {}), **item}
+        existing["growth_insights"] = list(insight_map.values())
+
+        reports_in = payload.get("audit_reports") or []
+        report_map = {
+            row.get("report_type", "full_teardown"): row
+            for row in existing.setdefault("audit_reports", [])
+        }
+        for item in reports_in:
+            rt = item.get("report_type", "full_teardown")
+            report_map[rt] = {**report_map.get(rt, {}), **item}
+        existing["audit_reports"] = list(report_map.values())
+
         return {
             "app_id": f"fake-{slug}",
             "audit_run_id": f"fake-run-{len(existing['audit_runs'])}",
@@ -154,6 +177,11 @@ class InMemoryRpcRepository:
                     "screen_event_links",
                     "screen_psychology_links",
                     "growth_insights",
+                    "audit_reports",
                 )
+            },
+            "skipped": {
+                "screen_event_links": 0,
+                "screen_psychology_links": 0,
             },
         }

@@ -11,9 +11,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from .config import Settings, get_settings
-from .mcp_server import _build_repo, create_mcp_server
+from .mcp_server import (
+    AuditReportInput,
+    DetectedToolInput,
+    GrowthInsightInput,
+    _build_repo,
+    create_mcp_server,
+)
 from .rpc_repository import GrowthRpcRepository
-from .web_runner import parse_capture_jsonl, run_web_audit
+from .web_runner import inspect_web_page, parse_capture_jsonl, run_web_audit
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +31,25 @@ class WebAuditRequest(BaseModel):
     extra_paths: List[str] = Field(default_factory=list)
     steps: List[str] = Field(default_factory=list)
     save_to_supabase: bool = True
+
+
+class WebInspectRequest(BaseModel):
+    url: str = Field(..., min_length=8)
+    steps: List[str] = Field(default_factory=list)
+
+
+class GrowthResearchRequest(BaseModel):
+    app_slug: str = Field(..., min_length=1)
+    app_name: str = Field(..., min_length=1)
+    category: Optional[str] = None
+    web_url: Optional[str] = None
+    webapp_url: Optional[str] = None
+    ios_bundle_id: Optional[str] = None
+    android_package: Optional[str] = None
+    notes: Optional[str] = None
+    detected_tools: List[DetectedToolInput] = Field(default_factory=list)
+    growth_insights: List[GrowthInsightInput] = Field(default_factory=list)
+    report: Optional[AuditReportInput] = None
 
 
 class CaptureIngestRequest(BaseModel):
@@ -112,16 +137,21 @@ class MCPAuthMiddleware:
 def create_app(
     repo_factory: Callable[[], GrowthRpcRepository] = _build_repo,
     web_auditor: Callable[..., Dict[str, Any]] = run_web_audit,
+    web_inspector: Callable[..., Dict[str, Any]] = inspect_web_page,
     settings: Optional[Settings] = None,
 ) -> FastAPI:
-    """Create the FastAPI application with injected repo/auditor factories."""
+    """Create the FastAPI application with injected repo/auditor/inspector factories."""
     cfg = settings or get_settings()
     if not cfg.service_api_key and not cfg.mcp_path_token:
         logger.warning(
             "SERVICE_API_KEY and MCP_PATH_TOKEN are unset; HTTP & /mcp endpoints are unauthenticated"
         )
 
-    mcp_server = create_mcp_server(repo_factory=repo_factory, web_auditor=web_auditor)
+    mcp_server = create_mcp_server(
+        repo_factory=repo_factory,
+        web_auditor=web_auditor,
+        web_inspector=web_inspector,
+    )
     mcp_http_app = mcp_server.streamable_http_app(
         streamable_http_path="/mcp",
         stateless_http=True,
@@ -185,6 +215,30 @@ def create_app(
         limit: int = Query(20, ge=1, le=106),
     ):
         return repo_factory().search_psychology(query=query, category=category, limit=limit)
+
+    @app.post("/v1/inspect/web", dependencies=[Depends(require_auth)])
+    async def web_inspect_endpoint(body: WebInspectRequest):
+        return await asyncio.to_thread(
+            web_inspector,
+            url=body.url,
+            steps=body.steps,
+            timeout_ms=cfg.playwright_timeout_ms,
+        )
+
+    @app.post("/v1/research", dependencies=[Depends(require_auth)])
+    def save_research_endpoint(body: GrowthResearchRequest):
+        app_payload: Dict[str, Any] = {"slug": body.app_slug, "name": body.app_name}
+        for key in ("category", "web_url", "webapp_url", "ios_bundle_id", "android_package", "notes"):
+            val = getattr(body, key)
+            if val is not None:
+                app_payload[key] = val
+        payload: Dict[str, Any] = {
+            "app": app_payload,
+            "detected_tools": [t.model_dump(exclude_none=True) for t in body.detected_tools],
+            "growth_insights": [g.model_dump(exclude_none=True) for g in body.growth_insights],
+            "audit_reports": [body.report.model_dump(exclude_none=True)] if body.report else [],
+        }
+        return repo_factory().save_audit_bundle(payload)
 
     @app.post("/v1/audit/web", dependencies=[Depends(require_auth)])
     async def web_audit_endpoint(body: WebAuditRequest):

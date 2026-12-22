@@ -180,6 +180,74 @@ def run_web_audit(
     }
 
 
+def inspect_web_page(
+    url: str,
+    steps: Optional[List[str]] = None,
+    timeout_ms: int = 60000,
+) -> Dict[str, Any]:
+    """Inspect visible headings, clickable links/buttons, overlays, and form field names on a page.
+
+    Never clicks "Accept All" cookie banners and never fills or submits forms.
+    """
+    from playwright.sync_api import sync_playwright
+    from web.capture_funnel import run_step
+    from web.inspect_page import LIST_JS
+
+    headings_js = """() => [...document.querySelectorAll('h1,h2,h3')]
+      .filter(e => e.offsetParent !== null || getComputedStyle(e).position === 'fixed')
+      .map(e => (e.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 120))
+      .filter(Boolean)
+      .slice(0, 25)"""
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        page = context.new_page()
+        page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+        page.wait_for_timeout(4000)
+        for step in steps or []:
+            run_step(page, step)
+            page.wait_for_timeout(2000)
+
+        title = page.title()
+        final_url = page.url
+        try:
+            headings = page.evaluate(headings_js)
+        except Exception:
+            headings = []
+
+        frames_out: List[Dict[str, Any]] = []
+        for frame in page.frames:
+            if not frame.url.startswith("http"):
+                continue
+            try:
+                info = frame.evaluate(LIST_JS)
+            except Exception:
+                continue
+            if not (info.get("clicks") or info.get("forms") or info.get("overlays")):
+                continue
+            frames_out.append(
+                {
+                    "frame_url": scrub_url(frame.url),
+                    "overlays": list(info.get("overlays") or []),
+                    "clicks": [
+                        {"text": c[0], "href": c[1] or None}
+                        for c in (info.get("clicks") or [])
+                    ],
+                    "forms": list(info.get("forms") or []),
+                }
+            )
+        browser.close()
+
+    return {
+        "url": url,
+        "final_url": scrub_url(final_url),
+        "title": title,
+        "headings": list(headings or []),
+        "frames": frames_out,
+    }
+
+
 def parse_capture_jsonl(
     events_jsonl: str,
     hosts_jsonl: Optional[str],
