@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from server.api import create_app  # noqa: E402
 from server.config import Settings  # noqa: E402
-from server.rpc_repository import InMemoryRpcRepository  # noqa: E402
+from server.rpc_repository import InMemoryRpcRepository, normalize_supabase_url  # noqa: E402
 
 
 def _make_client() -> tuple[TestClient, InMemoryRpcRepository]:
@@ -170,3 +170,14 @@ def test_mcp_path_token_initialize():
         )
         assert r.status_code == 200
         assert "app-growth-tracking" in r.text
+
+
+def test_normalize_supabase_url():
+    expected = "https://ubfnnvywdqfglizeccql.supabase.co"
+    assert normalize_supabase_url("https://ubfnnvywdqfglizeccql.supabase.co/rest/v1/") == expected
+    assert normalize_supabase_url("https://ubfnnvywdqfglizeccql.supabase.co/rest/v1") == expected
+    assert normalize_supabase_url("  https://ubfnnvywdqfglizeccql.supabase.co/  ") == expected
+    assert (
+        normalize_supabase_url("https://supabase.com/dashboard/project/ubfnnvywdqfglizeccql/editor")
+        == expected
+    )

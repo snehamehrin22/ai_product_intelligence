@@ -16,6 +16,16 @@ class GrowthRpcRepository(Protocol):
     def save_audit_bundle(self, payload: Dict[str, Any]) -> Dict[str, Any]: ...
 
 
+def normalize_supabase_url(url: str) -> str:
+    cleaned = url.strip().rstrip("/")
+    if "dashboard/project/" in cleaned:
+        project_id = cleaned.split("dashboard/project/")[-1].split("/")[0]
+        return f"https://{project_id}.supabase.co"
+    if cleaned.lower().endswith("/rest/v1"):
+        cleaned = cleaned[:-8].rstrip("/")
+    return cleaned
+
+
 class SupabaseRpcRepository:
     """Supabase HTTPS RPC adapter (no PostgREST exposure of private `app_growth` schema needed)."""
 
@@ -24,7 +34,7 @@ class SupabaseRpcRepository:
             raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required")
         from supabase import create_client
 
-        self._client = create_client(url, service_role_key)
+        self._client = create_client(normalize_supabase_url(url), service_role_key.strip())
 
     def list_apps(self) -> List[Dict[str, Any]]:
         res = self._client.rpc("ag_list_apps", {}).execute()

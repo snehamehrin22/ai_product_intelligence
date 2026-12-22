@@ -137,7 +137,14 @@ class SupabaseGrowthRepository:
     def __init__(self, url: str, service_role_key: str, schema: str = "app_growth") -> None:
         from supabase import create_client
 
-        self._client = create_client(url, service_role_key)
+        cleaned = url.strip().rstrip("/")
+        if "dashboard/project/" in cleaned:
+            project_id = cleaned.split("dashboard/project/")[-1].split("/")[0]
+            cleaned = f"https://{project_id}.supabase.co"
+        elif cleaned.lower().endswith("/rest/v1"):
+            cleaned = cleaned[:-8].rstrip("/")
+
+        self._client = create_client(cleaned, service_role_key.strip())
         self._schema = schema
 
     def _tbl(self, name: str) -> Any:
