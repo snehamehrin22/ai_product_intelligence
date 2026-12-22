@@ -24,11 +24,13 @@ Project root: `/Users/snehamehrin/Desktop/ai_product_intelligence/tools/app_grow
    - Always cite canonical `mobbin_url` links in findings and store them in `app_growth.mobbin_flows` / `app_growth.mobbin_screens`.
 4. **Align screens ↔ events (`mobbin/align.py`)**:
    - `python mobbin/align.py --screens data/<app>_mobbin.json --events data/<run>.jsonl --surface <surface>`
-5. **Persist to Supabase (`app_growth` schema)**:
-   - Upsert `apps`, `audit_runs`, `detected_tools`, `tracked_events`, `mobbin_flows`, `mobbin_screens`, `screen_event_links`, and `growth_insights` (strictly redacted — never store emails, tokens, raw IDs, or biometric data).
-   - Verify with `SELECT * FROM app_growth.v_screen_event_matrix WHERE app_slug = '<app>'`.
-6. **Write `findings/<app>.md`**:
-   - Include stack table, events by surface, Mobbin screen ↔ event matrix with `mobbin_url` links, growth tactics, facts vs inference, and what was not captured.
+5. **Tie UX Psychology (`search_ux_psychology`)**:
+   - Search the 106 Growth.Design principles stored in `app_growth.psychology_principles` and map each Mobbin screen to the principles it uses (with concrete UI evidence).
+6. **Persist to Supabase (`app_growth` schema)**:
+   - Use the remote `app-growth-tracking` MCP server (`audit_website`, `save_mobbin_and_psychology`, `ingest_mobile_capture`) or direct `ag_save_audit_bundle` RPC.
+   - Verify with `SELECT * FROM app_growth.v_screen_growth_matrix WHERE app_slug = '<app>'`.
+7. **Write `findings/<app>.md`**:
+   - Include stack table, events by surface, Mobbin screen ↔ event ↔ psychology matrix with `mobbin_url` links, growth tactics, facts vs inference, and what was not captured.
 
 ## Guardrails
 - Never click "Accept All" on cookie banners, fill forms, enter emails/passwords/cards, or bypass CAPTCHAs/certificate pinning.

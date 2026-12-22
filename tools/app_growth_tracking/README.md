@@ -8,8 +8,9 @@ End-to-end growth & analytics audit toolkit separated by surface:
 - **`android/`** — Sandboxed Android 13 (API 33) emulator capture (isolated from personal phone).
 - **`ios/`** — iPhone `mitmproxy` capture + zero-proxy Apple App Privacy Report importer.
 - **`mobbin/`** — Mobbin screen-flow alignment, step checklist generator, and Markdown matrix renderer.
-- **`supabase/`** — Dedicated Postgres `app_growth` schema (RLS enabled, `service_role` only).
-- **`skills/app-growth-audit/`** — Unified `"audit <app>"` workflow tying Web + Webapp + Android/iOS + Mobbin MCP + Supabase together.
+- **`supabase/`** — Dedicated Postgres `app_growth` schema (RLS enabled, `service_role` only) + 106 Growth.Design UX psychology principles & `ag_*` RPCs.
+- **`server/`** — FastAPI + Streamable HTTP `/mcp` service (Railway-ready Docker image with Playwright) so Claude.ai, Claude Code, and Antigravity can audit websites, search UX psychology, save Mobbin links, and ingest mobile captures remotely.
+- **`skills/app-growth-audit/`** — Unified `"audit <app>"` workflow tying Web + Webapp + Android/iOS + Mobbin MCP + UX Psychology + Supabase together.
 - **`findings/`** — Per-app teardowns (`ouraring.md`).
 - **`tests/`** — Fast offline unit tests (`pytest`).
 
