@@ -152,7 +152,15 @@ def detect_first_party_analytics(
         return "ga4_proxy"
     if "/com.snowplowanalytics.snowplow/tp2" in path:
         return "snowplow_proxy"
-    if (method or "").upper() != "POST" or not body:
+    if (method or "").upper() != "POST":
+        return None
+    if re.search(
+        r"/(event_logging|events/batch|telemetry/batch|analytics/batch)(/|$)",
+        path,
+        re.IGNORECASE,
+    ):
+        return "first_party_analytics"
+    if not body:
         return None
     try:
         data = json.loads(body)
@@ -243,7 +251,7 @@ def _collect_event_props(
 ) -> Dict[str, Any]:
     raw_props: Dict[str, Any] = {}
     sources: List[Dict[str, Any]] = []
-    for key in ("properties", "event_properties", "traits", "data"):
+    for key in ("properties", "event_properties", "traits", "data", "metadata", "event_data", "payload"):
         val = item.get(key)
         if isinstance(val, dict):
             sources.append(val)
@@ -294,6 +302,23 @@ def parse_json_events(body: Optional[str]) -> Tuple[List[str], Dict[str, Any]]:
             continue
         braze_props: Optional[Dict[str, Any]] = None
         n = item.get("event") or item.get("event_type") or item.get("event_name") or item.get("name")
+        if not isinstance(n, str):
+            for nested_key in ("event_data", "payload"):
+                nested = item.get(nested_key)
+                if isinstance(nested, dict):
+                    cand = (
+                        nested.get("event")
+                        or nested.get("event_name")
+                        or nested.get("event_type")
+                        or nested.get("name")
+                    )
+                    if isinstance(cand, str):
+                        n = cand
+                        break
+        if not isinstance(n, str) and isinstance(item.get("type"), str):
+            t_val = item["type"]
+            if t_val not in ("track", "page", "screen", "identify", "group", "alias"):
+                n = t_val
         if n == "ce" and isinstance(item.get("data"), dict) and isinstance(item["data"].get("n"), str):
             n = item["data"]["n"]
             if isinstance(item["data"].get("p"), dict):
@@ -301,6 +326,91 @@ def parse_json_events(body: Optional[str]) -> Tuple[List[str], Dict[str, Any]]:
         if isinstance(n, str):
             names.append(n)
             props.update(_collect_event_props(item, n, i, extra_source=braze_props))
+    return names, props
+
+
+_DD_SKIP_USR_KEYS = frozenset(
+    {"id", "account_uuid", "organization_id", "anonymous_id", "email", "name"}
+)
+
+
+def parse_datadog_rum(body: Optional[str]) -> Tuple[List[str], Dict[str, Any]]:
+    """Parse Datadog RUM NDJSON payloads into action/view names and safe context props."""
+    if not body:
+        return [], {}
+    items: List[Dict[str, Any]] = []
+    for line in body.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except (ValueError, TypeError):
+            continue
+        if isinstance(obj, dict):
+            items.append(obj)
+    if not items:
+        try:
+            whole = json.loads(body)
+        except (ValueError, TypeError):
+            return [], {}
+        if isinstance(whole, dict):
+            items = [whole]
+        elif isinstance(whole, list):
+            items = [x for x in whole if isinstance(x, dict)]
+
+    names: List[str] = []
+    props: Dict[str, Any] = {}
+    for i, item in enumerate(items):
+        action_name = None
+        action = item.get("action")
+        if isinstance(action, dict):
+            target = action.get("target")
+            if isinstance(target, dict) and isinstance(target.get("name"), str) and target["name"]:
+                action_name = target["name"]
+
+        ev_type = item.get("type") if isinstance(item.get("type"), str) else None
+        view = item.get("view")
+        view_name = view.get("name") if isinstance(view, dict) and isinstance(view.get("name"), str) else None
+
+        if action_name:
+            name = action_name
+        elif ev_type == "view" and view_name and view_name != "Unnamed":
+            name = f"view:{view_name}"
+        elif ev_type:
+            name = ev_type
+        else:
+            continue
+        names.append(name)
+
+        raw_props: Dict[str, Any] = {}
+        usr = item.get("usr")
+        if isinstance(usr, dict):
+            for k, v in usr.items():
+                if k in _DD_SKIP_USR_KEYS:
+                    continue
+                scalar = _short_scalar(v)
+                if scalar is not None:
+                    raw_props[f"usr.{k}"] = scalar
+
+        ctx = item.get("context")
+        if isinstance(ctx, dict):
+            for k, v in ctx.items():
+                if k.endswith("_feature_flags") and isinstance(v, list):
+                    raw_props[f"{k}_count"] = len(v)
+                    sample = [str(x)[:60] for x in v[:10] if isinstance(x, (str, int, float))]
+                    if sample:
+                        raw_props[f"{k}_sample"] = ",".join(sample)[:_MAX_SCALAR_LEN]
+                else:
+                    scalar = _short_scalar(v)
+                    if scalar is not None:
+                        raw_props[str(k)] = scalar
+                if len(raw_props) >= _MAX_PROPS_PER_EVENT:
+                    break
+
+        if raw_props:
+            scrubbed = scrub_dict(raw_props)
+            props.update({f"{name}#{i}.{k}": v for k, v in list(scrubbed.items())[:_MAX_PROPS_PER_EVENT]})
     return names, props
 
 
@@ -457,6 +567,8 @@ def parse(vendor: str, url: str, body: Optional[str]) -> Tuple[List[str], Dict[s
         return parse_mixpanel(url, body)
     if vendor in ("amplitude", "first_party_amplitude"):
         return parse_amplitude(url, body)
+    if vendor == "datadog_rum":
+        return parse_datadog_rum(body)
     if vendor in _JSON_VENDORS:
         return parse_json_events(body)
     return [], {}

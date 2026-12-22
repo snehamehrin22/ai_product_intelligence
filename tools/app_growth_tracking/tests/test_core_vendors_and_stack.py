@@ -89,3 +89,70 @@ def test_flag_responses_and_event_ts():
         "dynamic_configs": ["c1"],
     }
     assert extract_event_ts(json.dumps({"events": [{"time": 1700000000000}]})) == 1700000000.0
+
+
+def test_event_logging_batch_and_datadog_rum_parsing():
+    batch_body = json.dumps(
+        {
+            "events": [
+                {
+                    "event_type": "aibo_card_tapped",
+                    "event_data": {"card_kind": "routine", "email": "user@example.com"},
+                },
+                {
+                    "type": "message_sent",
+                    "payload": {"model": "sonnet", "surface": "ios"},
+                },
+            ]
+        }
+    )
+    assert (
+        detect_first_party_analytics("https://claude.ai/api/event_logging/v2/batch", "POST", batch_body)
+        == "first_party_analytics"
+    )
+    names, props = parse(
+        "first_party_analytics",
+        "https://claude.ai/api/event_logging/v2/batch",
+        batch_body,
+    )
+    assert names == ["aibo_card_tapped", "message_sent"]
+    assert props["aibo_card_tapped#0.card_kind"] == "routine"
+    assert props["aibo_card_tapped#0.email"] == "[REDACTED]"
+    assert props["message_sent#1.model"] == "sonnet"
+
+    dd_ndjson = "\n".join(
+        [
+            json.dumps(
+                {
+                    "type": "action",
+                    "action": {"target": {"name": "claudeai.perf.daily_device_metrics"}},
+                    "usr": {
+                        "id": "secret-id",
+                        "account_uuid": "acct-123",
+                        "organization_id": "org-456",
+                        "anonymous_id": "anon-789",
+                        "subscription_level": "pro",
+                        "chat_engine": "hub",
+                    },
+                    "context": {
+                        "app_variant": "aibo",
+                        "aibo_enabled_feature_flags": ["flag_a", "flag_b"],
+                    },
+                }
+            ),
+            json.dumps({"type": "view", "view": {"name": "HomeView"}}),
+            json.dumps({"type": "view", "view": {"name": "Unnamed"}}),
+        ]
+    )
+    dd_names, dd_props = parse(
+        "datadog_rum",
+        "https://browser-intake-us5-datadoghq.com/api/v2/rum?ddsource=ios",
+        dd_ndjson,
+    )
+    assert dd_names == ["claudeai.perf.daily_device_metrics", "view:HomeView", "view"]
+    assert dd_props["claudeai.perf.daily_device_metrics#0.usr.subscription_level"] == "pro"
+    assert dd_props["claudeai.perf.daily_device_metrics#0.app_variant"] == "aibo"
+    assert dd_props["claudeai.perf.daily_device_metrics#0.aibo_enabled_feature_flags_count"] == 2
+    assert "account_uuid" not in str(dd_props)
+    assert "organization_id" not in str(dd_props)
+    assert "secret-id" not in str(dd_props)
