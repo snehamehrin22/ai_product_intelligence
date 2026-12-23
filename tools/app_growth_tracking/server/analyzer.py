@@ -3,17 +3,25 @@ import json
 import re
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Literal, Optional, Protocol, Tuple
+from typing import Any, Callable, Dict, List, Literal, Optional, Protocol, Tuple, Type, TypeVar
 
 from pydantic import BaseModel, Field, ValidationError
 
 from .config import Settings
 from .rpc_repository import GrowthRpcRepository
 
+_T = TypeVar("_T", bound=BaseModel)
+
 _SKILL_PATH = (
     Path(__file__).resolve().parent.parent
     / "skills"
     / "growth-strategy-reverse-engineer"
+    / "SKILL.md"
+)
+_BEHAVIORAL_SKILL_PATH = (
+    Path(__file__).resolve().parent.parent
+    / "skills"
+    / "behavioral-design-psychology"
     / "SKILL.md"
 )
 _FRONTMATTER_RE = re.compile(r"^---\s*\n.*?\n---\s*\n", re.DOTALL)
@@ -112,8 +120,48 @@ class GrowthAnalysisOutput(BaseModel):
     report_markdown: str = Field(..., min_length=1)
 
 
+class BehavioralMechanismItem(BaseModel):
+    mechanism_name: str = Field(..., min_length=1)
+    lens: str = "cognitive_biases"
+    mobbin_flow_id: Optional[str] = None
+    mobbin_screen_id: Optional[str] = None
+    principle_slug: Optional[str] = None
+    observation: str = ""
+    target_behavior: str = ""
+    psychological_mechanism: str = ""
+    why_it_works: str = ""
+    design_implementation: str = ""
+    context: str = ""
+    transferability: str = ""
+    evidence_level: Literal["established_science", "speculative"] = "established_science"
+    ethics: Literal["user_beneficial", "neutral", "potentially_manipulative"] = "user_beneficial"
+    confidence: float = Field(0.85, ge=0.0, le=1.0)
+
+
+class BehavioralSynthesis(BaseModel):
+    behavioral_thesis: str = Field(..., min_length=1)
+    behavioral_patterns: List[str] = Field(default_factory=list)
+    non_obvious_insights: List[str] = Field(default_factory=list)
+    transferable_principles: List[str] = Field(default_factory=list)
+
+
+class BehavioralAnalysisOutput(BaseModel):
+    mechanisms: List[BehavioralMechanismItem] = Field(default_factory=list)
+    psychology_links: List[ScreenPsychologyTag] = Field(default_factory=list)
+    synthesis: BehavioralSynthesis
+    report_markdown: str = Field(..., min_length=1)
+
+
 class GrowthLLMClient(Protocol):
-    """Protocol for structured growth-analysis generation (injectable in tests)."""
+    """Protocol for structured LLM analysis generation (injectable in tests)."""
+
+    def complete_json(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        response_model: Type[_T],
+        image_urls: Optional[List[str]] = None,
+    ) -> _T: ...
 
     def complete_analysis(
         self,
@@ -163,8 +211,8 @@ def _call_with_retry(fn: Callable[[], str], max_attempts: int = 3) -> str:
     raise RuntimeError("Unreachable retry exit")
 
 
-def _validate_analysis_json(raw_text: str) -> GrowthAnalysisOutput:
-    return GrowthAnalysisOutput.model_validate_json(_strip_json_fences(raw_text))
+def _validate_json_model(raw_text: str, response_model: Type[_T]) -> _T:
+    return response_model.model_validate_json(_strip_json_fences(raw_text))
 
 
 class OpenAIGrowthClient:
@@ -179,12 +227,13 @@ class OpenAIGrowthClient:
         self.model = model
         self._max_validation_retries = max_validation_retries
 
-    def complete_analysis(
+    def complete_json(
         self,
         system_prompt: str,
         user_prompt: str,
+        response_model: Type[_T],
         image_urls: Optional[List[str]] = None,
-    ) -> GrowthAnalysisOutput:
+    ) -> _T:
         content: Any = user_prompt
         if image_urls:
             parts: List[Dict[str, Any]] = [{"type": "text", "text": user_prompt}]
@@ -210,7 +259,7 @@ class OpenAIGrowthClient:
 
             raw = _call_with_retry(_invoke)
             try:
-                return _validate_analysis_json(raw)
+                return _validate_json_model(raw, response_model)
             except (ValidationError, ValueError) as exc:
                 last_err = exc
                 if attempt > self._max_validation_retries:
@@ -225,7 +274,15 @@ class OpenAIGrowthClient:
                         ),
                     }
                 )
-        raise RuntimeError(f"OpenAI growth analysis failed validation: {last_err}")
+        raise RuntimeError(f"OpenAI {response_model.__name__} failed validation: {last_err}")
+
+    def complete_analysis(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        image_urls: Optional[List[str]] = None,
+    ) -> GrowthAnalysisOutput:
+        return self.complete_json(system_prompt, user_prompt, GrowthAnalysisOutput, image_urls=image_urls)
 
 
 class GeminiGrowthClient:
@@ -240,12 +297,13 @@ class GeminiGrowthClient:
         self.model = model
         self._max_validation_retries = max_validation_retries
 
-    def complete_analysis(
+    def complete_json(
         self,
         system_prompt: str,
         user_prompt: str,
+        response_model: Type[_T],
         image_urls: Optional[List[str]] = None,
-    ) -> GrowthAnalysisOutput:
+    ) -> _T:
         from google.genai import types
 
         prompt_text = user_prompt
@@ -268,7 +326,7 @@ class GeminiGrowthClient:
 
             raw = _call_with_retry(_invoke)
             try:
-                return _validate_analysis_json(raw)
+                return _validate_json_model(raw, response_model)
             except (ValidationError, ValueError) as exc:
                 last_err = exc
                 if attempt > self._max_validation_retries:
@@ -278,7 +336,15 @@ class GeminiGrowthClient:
                     f"PREVIOUS OUTPUT FAILED VALIDATION: {exc}\n"
                     "Return ONLY a corrected valid JSON object matching the exact schema."
                 )
-        raise RuntimeError(f"Gemini growth analysis failed validation: {last_err}")
+        raise RuntimeError(f"Gemini {response_model.__name__} failed validation: {last_err}")
+
+    def complete_analysis(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        image_urls: Optional[List[str]] = None,
+    ) -> GrowthAnalysisOutput:
+        return self.complete_json(system_prompt, user_prompt, GrowthAnalysisOutput, image_urls=image_urls)
 
 
 def resolve_llm_client(
@@ -350,6 +416,29 @@ Critical accuracy rules:
 - Use ONLY exact `mobbin_flow_id`, `mobbin_screen_id`, and `principle_slug` values supplied in the input data; use `null` if none directly applies. Never invent IDs or slugs.
 - Only add `psychology_links` for screens where supplied UI elements/notes clearly support the principle (do NOT force psychology tags onto blank flow-step placeholders without preview details).
 - Clearly separate observed facts (`confidence: "observed"`) from inferred strategic hypotheses (`confidence: "inferred"`).
+"""
+    return body + schema_hint
+
+
+def load_behavioral_skill_system_prompt() -> str:
+    """Load the behavioral-design-psychology SKILL.md and append the JSON output contract."""
+    skill_md = _BEHAVIORAL_SKILL_PATH.read_text(encoding="utf-8")
+    body = _FRONTMATTER_RE.sub("", skill_md).strip()
+    schema_hint = """
+
+# Output Format Contract (Strict JSON)
+
+Return ONLY a single valid JSON object (no markdown fences, no commentary outside JSON) with these exact top-level keys:
+- `mechanisms`: list of objects `{mechanism_name, lens, mobbin_flow_id, mobbin_screen_id, principle_slug, observation, target_behavior, psychological_mechanism, why_it_works, design_implementation, context, transferability, evidence_level ("established_science"|"speculative"), ethics ("user_beneficial"|"neutral"|"potentially_manipulative"), confidence (0.0-1.0)}`
+  - Use concise snake_case `lens` values such as: `cognitive_biases`, `motivation`, `decision_architecture`, `habit_formation`, `social_psychology`, `emotional_design`, `perceived_value`, `behavioral_friction`, `temporal_psychology`, `identity`.
+- `psychology_links`: list of objects `{mobbin_screen_id, principle_slug, evidence, confidence (0.0-1.0)}`
+- `synthesis`: object `{behavioral_thesis (string), behavioral_patterns (list of strings), non_obvious_insights (list of strings), transferable_principles (list of strings)}`
+- `report_markdown`: string — polished, in-depth markdown report covering each behavioral mechanism (all 7 fields), sequencing across flows, ethics distinction (user-beneficial vs potentially manipulative), and the full Final Synthesis (behavioral thesis, behavioral patterns, non-obvious insights, transferable principles), citing real Mobbin URLs from the input.
+
+Critical accuracy rules:
+- Ground mechanisms in the supplied Growth.Design 106 UX psychology principles catalog. Use ONLY exact `mobbin_flow_id`, `mobbin_screen_id`, and `principle_slug` values supplied in the input data; use `null` if none directly applies. Never invent IDs or slugs.
+- Only add `psychology_links` for screens where supplied UI elements/notes clearly support the principle (do NOT force psychology tags onto blank flow-step placeholders without preview details).
+- Prioritize depth over quantity. Distinguish `established_science` from `speculative` interpretations and flag `potentially_manipulative` vs `user_beneficial` patterns honestly.
 """
     return body + schema_hint
 
@@ -499,7 +588,12 @@ def analyze_app_growth(
         extra_context=extra_context,
     )
 
-    analysis = client.complete_analysis(system_prompt, user_prompt, image_urls=image_urls)
+    analysis = client.complete_json(
+        system_prompt,
+        user_prompt,
+        GrowthAnalysisOutput,
+        image_urls=image_urls,
+    )
 
     # Filter IDs strictly to real DB values so Supabase skipped counts stay 0
     insights_payload: List[Dict[str, Any]] = []
@@ -610,6 +704,181 @@ def analyze_app_growth(
             "psychology_links": len(psych_payload),
             "transferable_playbooks": len(analysis.transferable_playbooks),
             "missed_opportunities": len(analysis.missed_opportunities),
+        },
+        "analysis": analysis.model_dump(),
+    }
+
+
+def _dedupe_psych_links(
+    links: List[Dict[str, Any]],
+    valid_screen_ids: set[str],
+    valid_psych_slugs: set[str],
+) -> List[Dict[str, Any]]:
+    """Deduplicate (mobbin_screen_id, principle_slug) pairs, keeping highest confidence."""
+    best: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    for item in links:
+        screen_id = item.get("mobbin_screen_id")
+        slug = item.get("principle_slug")
+        evidence = (item.get("evidence") or "").strip()
+        if not screen_id or not slug or not evidence:
+            continue
+        if screen_id not in valid_screen_ids or slug not in valid_psych_slugs:
+            continue
+        key = (screen_id, slug)
+        conf = float(item.get("confidence", 0.85))
+        prev = best.get(key)
+        if prev is None or conf > float(prev["confidence"]):
+            best[key] = {
+                "mobbin_screen_id": screen_id,
+                "principle_slug": slug,
+                "evidence": evidence,
+                "confidence": conf,
+            }
+    return list(best.values())
+
+
+def analyze_app_psychology(
+    repo: GrowthRpcRepository,
+    app_slug: str,
+    *,
+    settings: Settings,
+    llm_client: Optional[GrowthLLMClient] = None,
+    model: Optional[str] = None,
+    flow_ids: Optional[List[str]] = None,
+    extra_context: Optional[str] = None,
+    image_urls: Optional[List[str]] = None,
+    save_to_supabase: bool = True,
+) -> Dict[str, Any]:
+    """Run the Behavioral Design & Psychology Extraction LLM skill and persist into existing app_growth tables."""
+    bundle = repo.get_app_audit(app_slug)
+    if not bundle:
+        raise LookupError(f"App {app_slug!r} not found in app_growth.")
+
+    if not (bundle.get("mobbin_flows") or bundle.get("mobbin_screens") or bundle.get("tracked_events")):
+        raise ValueError(
+            f"App {app_slug!r} has no Mobbin flows, screens, or tracked events to analyze yet."
+        )
+
+    if llm_client is None:
+        client, model_label = resolve_llm_client(settings, model_override=model)
+    else:
+        client = llm_client
+        model_label = model or "injected-fake"
+
+    psych_catalog = repo.search_psychology(limit=106)
+    valid_psych_slugs = {p.get("slug") for p in psych_catalog if p.get("slug")}
+
+    system_prompt = load_behavioral_skill_system_prompt()
+    user_prompt, valid_flow_ids, valid_screen_ids, sources = _build_user_prompt(
+        bundle,
+        psych_catalog,
+        flow_ids=flow_ids,
+        extra_context=extra_context,
+    )
+
+    analysis = client.complete_json(
+        system_prompt,
+        user_prompt,
+        BehavioralAnalysisOutput,
+        image_urls=image_urls,
+    )
+
+    insights_payload: List[Dict[str, Any]] = []
+    candidate_links: List[Dict[str, Any]] = [
+        {
+            "mobbin_screen_id": tag.mobbin_screen_id,
+            "principle_slug": tag.principle_slug,
+            "evidence": tag.evidence,
+            "confidence": tag.confidence,
+        }
+        for tag in analysis.psychology_links
+    ]
+
+    for mech in analysis.mechanisms:
+        flow_id = mech.mobbin_flow_id if mech.mobbin_flow_id in valid_flow_ids else None
+        screen_id = mech.mobbin_screen_id if mech.mobbin_screen_id in valid_screen_ids else None
+        principle_slug = mech.principle_slug if mech.principle_slug in valid_psych_slugs else None
+
+        evidence_parts = [
+            f"Observation: {mech.observation}" if mech.observation else "",
+            f"Target behavior: {mech.target_behavior}" if mech.target_behavior else "",
+            f"Psychological mechanism: {mech.psychological_mechanism}" if mech.psychological_mechanism else "",
+            f"Principle slug: {principle_slug}" if principle_slug else "",
+            f"Why it works: {mech.why_it_works}" if mech.why_it_works else "",
+            f"Design implementation: {mech.design_implementation}" if mech.design_implementation else "",
+            f"Context: {mech.context}" if mech.context else "",
+            f"Ethics: {mech.ethics}" if mech.ethics else "",
+        ]
+        insights_payload.append(
+            {
+                "surface": "cross_platform",
+                "strategy_type": "ux",
+                "category": (mech.lens or "psychology").lower().strip()[:40],
+                "title": mech.mechanism_name.strip(),
+                "evidence": " | ".join(p for p in evidence_parts if p),
+                "mobbin_flow_id": flow_id,
+                "mobbin_screen_id": screen_id,
+                "smb_steal": mech.transferability.strip(),
+                "fact_status": "fact" if mech.evidence_level == "established_science" else "inferred",
+            }
+        )
+
+        if screen_id and principle_slug:
+            candidate_links.append(
+                {
+                    "mobbin_screen_id": screen_id,
+                    "principle_slug": principle_slug,
+                    "evidence": (mech.observation or mech.design_implementation or mech.mechanism_name).strip(),
+                    "confidence": mech.confidence,
+                }
+            )
+
+    psych_payload = _dedupe_psych_links(candidate_links, valid_screen_ids, valid_psych_slugs)
+
+    app_info = bundle.get("app") or {}
+    saved = None
+    if save_to_supabase:
+        save_payload = {
+            "app": {
+                "slug": app_slug,
+                "name": app_info.get("name") or app_slug,
+            },
+            "audit_run": {
+                "surface": "mobbin",
+                "auth_state": "mixed",
+                "consent_state": "not_applicable",
+                "device_profile": f"LLM Behavioral Psychologist ({model_label})",
+                "summary_markdown": analysis.synthesis.behavioral_thesis,
+                "storage_audit": {
+                    "model": model_label,
+                    "analysis_type": "behavioral_design_psychology",
+                    "mechanisms": [m.model_dump() for m in analysis.mechanisms],
+                    "synthesis": analysis.synthesis.model_dump(),
+                },
+            },
+            "growth_insights": insights_payload,
+            "screen_psychology_links": psych_payload,
+            "audit_reports": [
+                {
+                    "report_type": "mobbin_psychology",
+                    "title": f"{app_info.get('name') or app_slug} — Behavioral Design & Psychology Analysis",
+                    "markdown": analysis.report_markdown,
+                    "sources": sources,
+                }
+            ],
+        }
+        saved = repo.save_audit_bundle(save_payload)
+
+    return {
+        "app_slug": app_slug,
+        "model": model_label,
+        "saved": saved,
+        "counts_extracted": {
+            "mechanisms": len(analysis.mechanisms),
+            "psychology_links": len(psych_payload),
+            "behavioral_patterns": len(analysis.synthesis.behavioral_patterns),
+            "non_obvious_insights": len(analysis.synthesis.non_obvious_insights),
+            "transferable_principles": len(analysis.synthesis.transferable_principles),
         },
         "analysis": analysis.model_dump(),
     }

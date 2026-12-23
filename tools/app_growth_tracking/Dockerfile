@@ -11,6 +11,7 @@ COPY webapp ./webapp
 COPY ios ./ios
 COPY mobbin ./mobbin
 COPY server ./server
+COPY skills ./skills
 
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8080

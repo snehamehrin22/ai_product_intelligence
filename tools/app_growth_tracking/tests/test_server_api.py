@@ -8,6 +8,9 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from core.upload_capture import build_ingest_payload  # noqa: E402
 from server.analyzer import (  # noqa: E402
+    BehavioralAnalysisOutput,
+    BehavioralMechanismItem,
+    BehavioralSynthesis,
     GrowthAnalysisOutput,
     GrowthLoopItem,
     GrowthMechanismsSummary,
@@ -17,6 +20,8 @@ from server.analyzer import (  # noqa: E402
     ScreenPsychologyTag,
     TransferablePlaybook,
     analyze_app_growth,
+    analyze_app_psychology,
+    load_behavioral_skill_system_prompt,
     load_skill_system_prompt,
 )
 from server.api import create_app  # noqa: E402
@@ -145,6 +150,77 @@ def _make_client() -> tuple[TestClient, InMemoryRpcRepository]:
         }
 
     class FakeGrowthLLMClient:
+        def complete_json(self, system_prompt: str, user_prompt: str, response_model, image_urls=None):
+            if response_model is BehavioralAnalysisOutput:
+                assert "Behavioral Design & Psychology Extraction Prompt" in system_prompt
+                assert "Oura Ring" in user_prompt
+                return BehavioralAnalysisOutput(
+                    mechanisms=[
+                        BehavioralMechanismItem(
+                            mechanism_name="Defaulted Annual Anchor",
+                            lens="cognitive_biases",
+                            mobbin_flow_id="flow-onboarding",
+                            mobbin_screen_id="scr-paywall-1",
+                            principle_slug="default-bias",
+                            observation="Annual plan pre-selected by default on paywall.",
+                            target_behavior="Commit to annual billing.",
+                            psychological_mechanism="Default Bias",
+                            why_it_works="People stick with pre-selected options to minimize cognitive effort.",
+                            design_implementation="Pre-checked radio card with total annual savings badge.",
+                            context="Works when trust is already high; fails when users feel tricked.",
+                            transferability="Pre-select your best-value retainer or membership package.",
+                            evidence_level="established_science",
+                            ethics="user_beneficial",
+                            confidence=0.92,
+                        ),
+                        BehavioralMechanismItem(
+                            mechanism_name="Subtle Renewal Hesitation Framing",
+                            lens="temporal_psychology",
+                            mobbin_flow_id="flow-onboarding",
+                            mobbin_screen_id="scr-paywall-1",
+                            principle_slug="bogus-slug",
+                            observation="Trial renewal copy frames forgetting as unlikely.",
+                            target_behavior="Start trial immediately.",
+                            psychological_mechanism="Present Bias",
+                            why_it_works="Future costs feel smaller than immediate benefits.",
+                            design_implementation="Small muted renewal date text.",
+                            context="Risks backlash if cancellation feels hard.",
+                            transferability="Send clear reminders 48h before renewal to stay ethical.",
+                            evidence_level="speculative",
+                            ethics="potentially_manipulative",
+                            confidence=0.7,
+                        ),
+                    ],
+                    psychology_links=[
+                        ScreenPsychologyTag(
+                            mobbin_screen_id="scr-paywall-1",
+                            principle_slug="default-bias",
+                            evidence="Annual plan checked by default (lower dup confidence)",
+                            confidence=0.8,
+                        ),
+                        ScreenPsychologyTag(
+                            mobbin_screen_id="scr-paywall-1",
+                            principle_slug="anchoring-bias",
+                            evidence="High monthly price shown beside annual savings",
+                            confidence=0.88,
+                        ),
+                        ScreenPsychologyTag(
+                            mobbin_screen_id="scr-paywall-1",
+                            principle_slug="not-a-real-slug",
+                            evidence="Should be filtered out",
+                            confidence=0.5,
+                        ),
+                    ],
+                    synthesis=BehavioralSynthesis(
+                        behavioral_thesis="Oura pairs effort-reducing defaults with future-uncertainty removal.",
+                        behavioral_patterns=["Pre-selected defaults", "Clear temporal reassurance"],
+                        non_obvious_insights=["Webview checkout preserves framing control"],
+                        transferable_principles=["Reduce commitment anxiety with dated next steps"],
+                    ),
+                    report_markdown="# Oura Behavioral Psychology\n\nDeep behavioral breakdown.",
+                )
+            return self.complete_analysis(system_prompt, user_prompt, image_urls=image_urls)
+
         def complete_analysis(self, system_prompt: str, user_prompt: str, image_urls=None):
             assert "senior growth product strategist" in system_prompt
             assert "Oura Ring" in user_prompt
@@ -247,6 +323,19 @@ def _make_client() -> tuple[TestClient, InMemoryRpcRepository]:
             save_to_supabase=save_to_supabase,
         )
 
+    def fake_psych_analyzer(repo_arg, app_slug, *, settings, model=None, flow_ids=None, extra_context=None, image_urls=None, save_to_supabase=True):
+        return analyze_app_psychology(
+            repo_arg,
+            app_slug,
+            settings=settings,
+            llm_client=FakeGrowthLLMClient(),
+            model=model or "fake:psych-v1",
+            flow_ids=flow_ids,
+            extra_context=extra_context,
+            image_urls=image_urls,
+            save_to_supabase=save_to_supabase,
+        )
+
     cfg = Settings(
         service_api_key="test-bearer-secret",
         mcp_path_token="test-mcp-path-secret",
@@ -256,6 +345,7 @@ def _make_client() -> tuple[TestClient, InMemoryRpcRepository]:
         web_auditor=fake_auditor,
         web_inspector=fake_inspector,
         growth_analyzer=fake_analyzer,
+        psychology_analyzer=fake_psych_analyzer,
         settings=cfg,
     )
     return TestClient(app), repo
@@ -421,6 +511,7 @@ def test_mcp_tools_schemas_calls_and_prompt():
             "save_mobbin_and_psychology",
             "ingest_mobile_capture",
             "run_growth_analysis",
+            "run_psychology_analysis",
         }
         assert "$defs" in tools["save_mobbin_and_psychology"]["inputSchema"]
         assert "$defs" in tools["save_growth_research"]["inputSchema"]
@@ -450,6 +541,33 @@ def test_mcp_tools_schemas_calls_and_prompt():
             }
         ]
         assert repo.audits["oura"]["audit_reports"][0]["report_type"] == "full_teardown"
+
+        rpa = client.post(
+            "/mcp/test-mcp-path-secret",
+            headers=headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 101,
+                "method": "tools/call",
+                "params": {
+                    "name": "run_psychology_analysis",
+                    "arguments": {"app_slug": "oura", "save_to_supabase": True},
+                },
+            },
+        )
+        assert rpa.status_code == 200
+        assert "Defaulted Annual Anchor" in rpa.text
+        psych_saved = repo.saved_payloads[-1]["screen_psychology_links"]
+        assert len(psych_saved) == 2
+        by_slug = {p["principle_slug"]: p for p in psych_saved}
+        assert set(by_slug.keys()) == {"default-bias", "anchoring-bias"}
+        assert by_slug["default-bias"]["confidence"] == 0.92
+        report_types = {r["report_type"] for r in repo.audits["oura"]["audit_reports"]}
+        assert "mobbin_psychology" in report_types
+        insights_by_title = {i["title"]: i for i in repo.audits["oura"]["growth_insights"]}
+        assert insights_by_title["Defaulted Annual Anchor"]["strategy_type"] == "ux"
+        assert insights_by_title["Defaulted Annual Anchor"]["fact_status"] == "fact"
+        assert insights_by_title["Subtle Renewal Hesitation Framing"]["fact_status"] == "inferred"
 
         qpl = client.post(
             "/mcp/test-mcp-path-secret",
@@ -594,6 +712,36 @@ def test_analyze_growth_http_endpoint_and_skill_prompt():
 
         missing = client.post(
             "/v1/analyze/growth",
+            headers=auth,
+            json={"app_slug": "does-not-exist"},
+        )
+        assert missing.status_code == 404
+
+
+def test_analyze_psychology_http_endpoint_and_skill_prompt():
+    prompt = load_behavioral_skill_system_prompt()
+    assert "Behavioral Design & Psychology Extraction Prompt" in prompt
+    assert "Behavioral thesis" in prompt
+    assert "Output Format Contract" in prompt
+
+    client, _ = _make_client()
+    auth = {"Authorization": "Bearer test-bearer-secret"}
+    with client:
+        ok = client.post(
+            "/v1/analyze/psychology",
+            headers=auth,
+            json={"app_slug": "oura", "save_to_supabase": True},
+        )
+        assert ok.status_code == 200
+        counts = ok.json()["counts_extracted"]
+        assert counts["mechanisms"] == 2
+        assert counts["psychology_links"] == 2
+        assert counts["behavioral_patterns"] == 2
+        assert counts["non_obvious_insights"] == 1
+        assert counts["transferable_principles"] == 1
+
+        missing = client.post(
+            "/v1/analyze/psychology",
             headers=auth,
             json={"app_slug": "does-not-exist"},
         )
