@@ -4,6 +4,7 @@ from typing import Any, Callable, Dict, List, Literal, Optional
 from mcp.server.mcpserver import MCPServer
 from pydantic import BaseModel, Field
 
+from .analyzer import analyze_app_growth
 from .config import get_settings
 from .rpc_repository import GrowthRpcRepository, SupabaseRpcRepository
 from .web_runner import inspect_web_page as run_web_inspect
@@ -23,7 +24,9 @@ _SERVER_INSTRUCTIONS = (
     "flow/screen-linked strategies (`growth`, `ux`, `analytics`, `smb_steal`) via `save_mobbin_and_psychology` "
     "(check `skipped` counts).\n"
     "6. Persist the synthesized markdown teardown report (with sources) via `save_growth_research`.\n"
-    "7. Answer cross-app questions (which apps, tools, psychology biases, UX/growth strategies, tracked "
+    "7. Or run the automated 7-part Growth Strategy Reverse-Engineering LLM skill on any app with stored "
+    "screens/flows via `run_growth_analysis`.\n"
+    "8. Answer cross-app questions (which apps, tools, psychology biases, UX/growth strategies, tracked "
     "screens, or full event payloads) using `query_pattern_library`."
 )
 
@@ -115,8 +118,9 @@ def create_mcp_server(
     repo_factory: Callable[[], GrowthRpcRepository] = _build_repo,
     web_auditor: Callable[..., Dict[str, Any]] = run_web_audit,
     web_inspector: Callable[..., Dict[str, Any]] = run_web_inspect,
+    growth_analyzer: Callable[..., Dict[str, Any]] = analyze_app_growth,
 ) -> MCPServer:
-    """Create an MCPServer instance wired to injected repo/auditor/inspector factories."""
+    """Create an MCPServer instance wired to injected repo/auditor/inspector/analyzer factories."""
     server = MCPServer("app-growth-tracking", instructions=_SERVER_INSTRUCTIONS)
 
     @server.prompt()
@@ -309,5 +313,26 @@ def create_mcp_server(
             **parsed,
         }
         return repo_factory().save_audit_bundle(payload)
+
+    @server.tool()
+    def run_growth_analysis(
+        app_slug: str,
+        flow_ids: Optional[List[str]] = None,
+        extra_context: Optional[str] = None,
+        image_urls: Optional[List[str]] = None,
+        model: Optional[str] = None,
+        save_to_supabase: bool = True,
+    ) -> Dict[str, Any]:
+        """Run the 7-part Growth Strategy Reverse-Engineering LLM skill on an app's stored Mobbin flows/screens + telemetry and persist strategies, loops, SMB playbooks, psychology links, and markdown teardown to Supabase."""
+        return growth_analyzer(
+            repo_factory(),
+            app_slug,
+            settings=get_settings(),
+            model=model,
+            flow_ids=flow_ids,
+            extra_context=extra_context,
+            image_urls=image_urls,
+            save_to_supabase=save_to_supabase,
+        )
 
     return server

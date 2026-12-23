@@ -10,6 +10,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from .analyzer import analyze_app_growth
 from .config import Settings, get_settings
 from .mcp_server import (
     AuditReportInput,
@@ -50,6 +51,15 @@ class GrowthResearchRequest(BaseModel):
     detected_tools: List[DetectedToolInput] = Field(default_factory=list)
     growth_insights: List[GrowthInsightInput] = Field(default_factory=list)
     report: Optional[AuditReportInput] = None
+
+
+class GrowthAnalysisRequest(BaseModel):
+    app_slug: str = Field(..., min_length=1)
+    flow_ids: Optional[List[str]] = None
+    extra_context: Optional[str] = None
+    image_urls: Optional[List[str]] = None
+    model: Optional[str] = None
+    save_to_supabase: bool = True
 
 
 class CaptureIngestRequest(BaseModel):
@@ -138,9 +148,10 @@ def create_app(
     repo_factory: Callable[[], GrowthRpcRepository] = _build_repo,
     web_auditor: Callable[..., Dict[str, Any]] = run_web_audit,
     web_inspector: Callable[..., Dict[str, Any]] = inspect_web_page,
+    growth_analyzer: Callable[..., Dict[str, Any]] = analyze_app_growth,
     settings: Optional[Settings] = None,
 ) -> FastAPI:
-    """Create the FastAPI application with injected repo/auditor/inspector factories."""
+    """Create the FastAPI application with injected repo/auditor/inspector/analyzer factories."""
     cfg = settings or get_settings()
     if not cfg.service_api_key and not cfg.mcp_path_token:
         logger.warning(
@@ -151,6 +162,7 @@ def create_app(
         repo_factory=repo_factory,
         web_auditor=web_auditor,
         web_inspector=web_inspector,
+        growth_analyzer=growth_analyzer,
     )
     mcp_http_app = mcp_server.streamable_http_app(
         streamable_http_path="/mcp",
@@ -289,6 +301,25 @@ def create_app(
             "unknown_hosts": result.get("unknown_hosts", []),
             "storage_audit": result["audit_run"].get("storage_audit", {}),
         }
+
+    @app.post("/v1/analyze/growth", dependencies=[Depends(require_auth)])
+    async def analyze_growth_endpoint(body: GrowthAnalysisRequest):
+        try:
+            return await asyncio.to_thread(
+                growth_analyzer,
+                repo_factory(),
+                body.app_slug,
+                settings=cfg,
+                model=body.model,
+                flow_ids=body.flow_ids,
+                extra_context=body.extra_context,
+                image_urls=body.image_urls,
+                save_to_supabase=body.save_to_supabase,
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/v1/ingest/capture", dependencies=[Depends(require_auth)])
     def ingest_capture_endpoint(body: CaptureIngestRequest):

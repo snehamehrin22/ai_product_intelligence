@@ -7,6 +7,18 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from core.upload_capture import build_ingest_payload  # noqa: E402
+from server.analyzer import (  # noqa: E402
+    GrowthAnalysisOutput,
+    GrowthLoopItem,
+    GrowthMechanismsSummary,
+    ExtractedStrategy,
+    JourneyMapItem,
+    MissedOpportunity,
+    ScreenPsychologyTag,
+    TransferablePlaybook,
+    analyze_app_growth,
+    load_skill_system_prompt,
+)
 from server.api import create_app  # noqa: E402
 from server.config import Settings  # noqa: E402
 from server.rpc_repository import InMemoryRpcRepository, normalize_supabase_url  # noqa: E402
@@ -132,6 +144,109 @@ def _make_client() -> tuple[TestClient, InMemoryRpcRepository]:
             ],
         }
 
+    class FakeGrowthLLMClient:
+        def complete_analysis(self, system_prompt: str, user_prompt: str, image_urls=None):
+            assert "senior growth product strategist" in system_prompt
+            assert "Oura Ring" in user_prompt
+            return GrowthAnalysisOutput(
+                growth_system_summary="Hardware-to-membership funnel anchored on Default Bias.",
+                journey_maps=[
+                    JourneyMapItem(
+                        flow_name="Membership Paywall",
+                        mobbin_flow_id="flow-onboarding",
+                        user_intent="Activate tracking membership",
+                        entry_trigger="Ring paired",
+                        actions_decisions="Choose annual vs monthly",
+                        friction_changes="3-step billing timeline removes uncertainty",
+                        moments_of_value="Exact renewal date clarity",
+                        next_behaviour="Start trial",
+                        business_outcome="Higher annual conversion",
+                    )
+                ],
+                growth_mechanisms=GrowthMechanismsSummary(
+                    conversion="Default annual selection + risk reversal",
+                    monetization="Webview checkout avoids App Store fee",
+                ),
+                strategies=[
+                    ExtractedStrategy(
+                        strategy_name="Default Annual Timeline",
+                        strategy_type="growth",
+                        ux_evidence="Annual plan pre-selected with 3-step timeline",
+                        mobbin_flow_id="flow-onboarding",
+                        mobbin_screen_id="scr-paywall-1",
+                        target_behaviour="Select annual plan",
+                        trigger="Onboarding paywall",
+                        mechanism="Default Bias + Feedforward",
+                        customer_value="Clear renewal dates",
+                        business_value="Higher LTV & upfront cashflow",
+                        growth_lever="monetization",
+                        success_metrics="Annual share, trial start rate",
+                        confidence="observed",
+                        smb_steal="Pre-select annual retainer with 3-step timeline",
+                    )
+                ],
+                unconventional_mechanisms=["Webview checkout inside native iOS app"],
+                growth_loops=[
+                    GrowthLoopItem(
+                        name="Daily check-in habit loop",
+                        trigger="Morning readiness notification",
+                        customer_action="Open Home / Today",
+                        value_delivered="Single readiness score",
+                        reason_to_return="Track score change",
+                        repeated_action="Daily open",
+                        compounding_business_value="Retention + Labs upsell",
+                    )
+                ],
+                psychology_links=[
+                    ScreenPsychologyTag(
+                        mobbin_screen_id="scr-paywall-1",
+                        principle_slug="default-bias",
+                        evidence="Annual plan checked by default",
+                        confidence=0.95,
+                    ),
+                    ScreenPsychologyTag(
+                        mobbin_screen_id="scr-paywall-1",
+                        principle_slug="not-a-real-slug",
+                        evidence="Should be filtered out",
+                        confidence=0.5,
+                    ),
+                ],
+                transferable_playbooks=[
+                    TransferablePlaybook(
+                        playbook_name="Anxiety-Free Checkout Timeline",
+                        underlying_principle="Feedforward reduces perceived risk",
+                        conditions_required="Recurring billing or free trial",
+                        applicable_industries=["wellness studios", "memberships", "SaaS"],
+                        smb_implementation="Add 3 dated steps above your booking/checkout CTA",
+                        customer_data_signals="High checkout bounce rate",
+                        low_cost_experiment="A/B test timeline copy for 14 days",
+                    )
+                ],
+                missed_opportunities=[
+                    MissedOpportunity(
+                        title="Post-onboarding referral prompt",
+                        opportunity_type="referral",
+                        where_observed="After first readiness score",
+                        hypothesis="Peak-end moment boosts friend invites",
+                        recommended_test="Prompt invite after 7-day streak",
+                    )
+                ],
+                report_markdown="# Oura Growth Teardown\n\nComplete 7-part analysis.",
+            )
+
+    def fake_analyzer(repo_arg, app_slug, *, settings, model=None, flow_ids=None, extra_context=None, image_urls=None, save_to_supabase=True):
+        return analyze_app_growth(
+            repo_arg,
+            app_slug,
+            settings=settings,
+            llm_client=FakeGrowthLLMClient(),
+            model=model or "fake:growth-v1",
+            flow_ids=flow_ids,
+            extra_context=extra_context,
+            image_urls=image_urls,
+            save_to_supabase=save_to_supabase,
+        )
+
     cfg = Settings(
         service_api_key="test-bearer-secret",
         mcp_path_token="test-mcp-path-secret",
@@ -140,6 +255,7 @@ def _make_client() -> tuple[TestClient, InMemoryRpcRepository]:
         repo_factory=lambda: repo,
         web_auditor=fake_auditor,
         web_inspector=fake_inspector,
+        growth_analyzer=fake_analyzer,
         settings=cfg,
     )
     return TestClient(app), repo
@@ -304,9 +420,36 @@ def test_mcp_tools_schemas_calls_and_prompt():
             "save_growth_research",
             "save_mobbin_and_psychology",
             "ingest_mobile_capture",
+            "run_growth_analysis",
         }
         assert "$defs" in tools["save_mobbin_and_psychology"]["inputSchema"]
         assert "$defs" in tools["save_growth_research"]["inputSchema"]
+
+        rga = client.post(
+            "/mcp/test-mcp-path-secret",
+            headers=headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 100,
+                "method": "tools/call",
+                "params": {
+                    "name": "run_growth_analysis",
+                    "arguments": {"app_slug": "oura", "save_to_supabase": True},
+                },
+            },
+        )
+        assert rga.status_code == 200
+        assert "Anxiety-Free Checkout Timeline" in rga.text
+        # Confirm invalid principle slug was filtered out before saving
+        assert repo.saved_payloads[-1]["screen_psychology_links"] == [
+            {
+                "mobbin_screen_id": "scr-paywall-1",
+                "principle_slug": "default-bias",
+                "evidence": "Annual plan checked by default",
+                "confidence": 0.95,
+            }
+        ]
+        assert repo.audits["oura"]["audit_reports"][0]["report_type"] == "full_teardown"
 
         qpl = client.post(
             "/mcp/test-mcp-path-secret",
@@ -429,3 +572,29 @@ def test_normalize_supabase_url():
         normalize_supabase_url("https://supabase.com/dashboard/project/ubfnnvywdqfglizeccql/editor")
         == expected
     )
+
+
+def test_analyze_growth_http_endpoint_and_skill_prompt():
+    prompt = load_skill_system_prompt()
+    assert "Analysis Framework" in prompt
+    assert "Transferable playbooks" in prompt or "transferable growth playbooks" in prompt.lower()
+
+    client, _ = _make_client()
+    auth = {"Authorization": "Bearer test-bearer-secret"}
+    with client:
+        ok = client.post(
+            "/v1/analyze/growth",
+            headers=auth,
+            json={"app_slug": "oura", "save_to_supabase": True},
+        )
+        assert ok.status_code == 200
+        assert ok.json()["counts_extracted"]["strategies"] == 1
+        assert ok.json()["counts_extracted"]["transferable_playbooks"] == 1
+        assert ok.json()["counts_extracted"]["psychology_links"] == 1
+
+        missing = client.post(
+            "/v1/analyze/growth",
+            headers=auth,
+            json={"app_slug": "does-not-exist"},
+        )
+        assert missing.status_code == 404
