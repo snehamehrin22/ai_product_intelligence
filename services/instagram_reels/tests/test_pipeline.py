@@ -129,3 +129,44 @@ def test_ingest_creator_continues_when_failure_upsert_raises(tmp_path: Path) -> 
     assert [r.shortcode for r in summary.failed] == ["BAD1"]
     assert [r.shortcode for r in summary.ingested] == ["GOOD1"]
     assert repo.get_reel("GOOD1") is not None
+
+
+def test_whisper_transcriber_falls_back_to_ffmpeg_when_audio_url_fails() -> None:
+    from instagram_reels.transcribe import WhisperTranscriber
+
+    calls: list[str] = []
+
+    class FakeTranscriptions:
+        def create(self, model, file, response_format):
+            filename, _payload = file
+            calls.append(filename)
+            if filename.endswith(".mp4"):
+                raise RuntimeError("BadRequestError: could not be decoded")
+            return {"text": "Fallback ok", "language": "en", "duration": 3.0, "segments": []}
+
+    class FakeAudio:
+        transcriptions = FakeTranscriptions()
+
+    class FakeClient:
+        audio = FakeAudio()
+
+    extracted: list[bytes] = []
+
+    def fake_extractor(video_bytes: bytes) -> bytes:
+        extracted.append(video_bytes)
+        return b"mp3-bytes"
+
+    transcriber = WhisperTranscriber(
+        client=FakeClient(),
+        downloader=lambda _url: b"bad-audio-stream",
+        audio_extractor=fake_extractor,
+    )
+    transcript = transcriber.transcribe(
+        shortcode="REELX",
+        video_bytes=b"mp4-video-bytes",
+        audio_url="https://cdn.example.com/audio.mp4",
+    )
+
+    assert transcript.text == "Fallback ok"
+    assert calls == ["REELX.mp4", "REELX.mp3"]
+    assert extracted == [b"mp4-video-bytes"]

@@ -94,9 +94,19 @@ class WhisperTranscriber:
         self, shortcode: str, video_bytes: bytes, audio_url: Optional[str] = None
     ) -> Transcript:
         filename, payload = self._prepare_audio(shortcode, video_bytes, audio_url)
-        response = self._client.audio.transcriptions.create(
-            model=self._model,
-            file=(filename, payload),
-            response_format="verbose_json",
-        )
+        try:
+            response = self._client.audio.transcriptions.create(
+                model=self._model,
+                file=(filename, payload),
+                response_format="verbose_json",
+            )
+        except Exception:  # noqa: BLE001 - retry once using ffmpeg-extracted MP3
+            if not (audio_url and video_bytes):
+                raise
+            filename, payload = self._prepare_audio(shortcode, video_bytes, audio_url=None)
+            response = self._client.audio.transcriptions.create(
+                model=self._model,
+                file=(filename, payload),
+                response_format="verbose_json",
+            )
         return parse_whisper_response(self._model, response)
