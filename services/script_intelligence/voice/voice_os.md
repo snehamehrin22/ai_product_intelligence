@@ -29,6 +29,13 @@
 - When referencing AI or tools, always ground it in real human craft and personal receipts (e.g. Muse inbox, café owners), never abstract hype.
 - Align the CTA strictly with the final beat — never tack a disconnected resource CTA onto a philosophical ending. Prefer warm personal sign-offs, gentle newsletter/comment invites, or quiet hard cuts.
 - Never write like a teleprompter essay: every line should sound natural when spoken aloud to one person across a table.
+- Use continuous, spoken-aloud storytelling bridges ('How did they end up doing it? Turns out...', 'These two actually did.', 'From there...') and open-and-close emotional loops (@trythissj style) — never stiff report transitions ('Here's what they did differently') or written copywriter questions.
+- Let Sneha's real inline reactions show ('I love that.', 'which is crazy to me.', 'Peak tech startup behaviour.', 'so cute.') — react with the viewer instead of reporting at them.
+- Keep tight talking-head business stories under 1 min 20 sec (~245–270 words) unless a calm personal VO explicitly calls for more breathing room.
+- For local business research, separate angles cleanly when needed: (1) Founder Story (@trythissj-style personal snag + human detour + mentorship), (2) Growth Tactics (pre-launch priming, audience adaptation, borrowed crowds -> owned community for aspiring founders), and (3) Growth Analyst Take (macro/micro forces + data/AI).
+- Avoid documentary-style year jumps ('Back in 1979...') and TED-talk hypothetical hooks ('Imagine...', 'Picture...'); bridge into concrete stories the way a friend talks over coffee ('Like, take their famous LACK side table.', 'I cannot get over the fact that...', 'Okay, I stood in line for...').
+- Never pause mid-story to hand out mini-lectures after every paragraph — tell one unbroken story first, then land the founder takeaway cleanly in one breath at the end.
+- Vary 0:00 hook stems across consecutive reels (rotate 'What if...', 'I cannot get over...', 'Wait — why would...', firsthand scene drops, and playful weird facts) so the feed never feels repetitive.
 
 ## Signature Phrases
 
@@ -41,6 +48,13 @@
 - "keep thinking for yourself"
 - "teach AI your way, and hand it the boring parts"
 - "quality always beats quantity"
+- "How did they end up doing it? Turns out..."
+- "I love that."
+- "which is crazy to me"
+- "Peak tech startup behaviour."
+- "I cannot get over the fact that..."
+- "How wild is that?"
+- "Like, take..."
 
 ## Banned Phrases (Anti-Slop & Anti-Jargon)
 
@@ -65,6 +79,7 @@
 - `don't miss out`
 - `smash that follow button`
 - `link in bio for more value`
+- `Here's what they did differently`
 
 ## Jargon → Plain Human Translations
 
@@ -88,8 +103,8 @@
 ### `business_audit`
 - **Goal:** Attention & outreach to local owners — make them feel seen, never judged.
 - **Energy:** Observant, warm, respectfully curious (detective with empathy, not a critic). · **Target WPM:** 165-185 WPM
-- **Opening:** In-person scene drop, relatable owner dilemma, or subtle detail noticed inside the shop.
-- **Closing:** Warm practical takeaway, soft comment prompt, or subtle 'this is the exact thing I look for' close.
+- **Opening:** @trythissj-style 'What if...' curiosity snag or personal admission + crisp spoken bridge ('These two actually did.' / 'That's what happened at...'), or an in-person scene drop / subtle detail noticed inside the shop.
+- **Closing:** Thesis-matched founder newsletter CTA ('If you're a founder trying to grow, I break down moves like this — plus practical data and AI — in my newsletter. Comment "NEWSLETTER" for it.'), warm 'you're welcome' + series tease, or soft comment prompt.
 - **Example angle:** Walk into a Toronto café, notice one small friction or magic moment, zoom out to why it creates regulars.
 
 ### `app_audit`
@@ -136,8 +151,8 @@
 
 ### `conversational_storyteller` — Conversational Storyteller
 - **Sound:** Warm friend over coffee, scene-first, grounded, gentle self-aware humor. · **Target WPM:** 170-190 WPM
-- **Best for:** Real-life café moments (Vū/Forno $300), Agatha Christie / UX roommates, local audits.
-- **Pacing note:** Drop straight into the moment before zooming out to the lesson.
+- **Best for:** Real-life café moments (Vū/Forno $300), Book Bar Founder Story & Growth Tactics, Agatha Christie / UX roommates, local audits.
+- **Pacing note:** Drop straight into the moment, use @trythissj-style open/close emotional loops and natural spoken reactions ('I love that', 'Peak tech startup behaviour'), and keep talking-head business stories under 1:20.
 
 ### `calm_authoritative` — Calm & Authoritative
 - **Sound:** Clear-eyed 10-year practitioner, zero hype, concrete receipts, reassuring. · **Target WPM:** 180-200 WPM
@@ -317,6 +332,182 @@
 > And my newest obsession? Bringing that exact detective work to the cafés, restaurants, and local studios I actually love.
 >
 > Follow along. I think you'll find something interesting.
+
+### Book Bar — Founder Story (@trythissj Style × Personal Snag) (`business_audit` · `talking_head`)
+- **Key:** `book_bar_founder_story`
+- **Voice notes:** Uses @trythissj's 'What if...' + 'Meet [Founders]' spine paired with Sneha's vulnerable personal snag ('Honestly, that's my dream too — I've just never had the courage') and a 4-word spoken bridge ('These two actually did.'). Keeps her honest lingering / anti-bar-pressure reflection and warm 'you're welcome' + Part 2 tease.
+
+**Approved script:**
+
+> What if you and your neighbour actually opened the bar you’d talked about for twenty years? Honestly, that’s my dream too — I’ve just never had the courage.
+>
+> These two actually did. Meet Robin and Tom, co-founders of Book Bar — a bookstore, café, and cocktail bar inside a Victorian house in Toronto’s Mirvish Village.
+>
+> What I love most is they didn’t rush it. Before COVID, they were planning a wine bar — and the pandemic derailed it.
+>
+> But in that pause, they noticed something I’ve felt forever. There’s almost nowhere left to just linger — permission to just sit and be, without feeling pressured to keep buying. And at bars, there’s always this pressure to get drunk to have fun. I’ve always hated that.
+>
+> So plot twist: they added books. They even passed on a spot across the street to wait for a restored Victorian heritage house on Markham Street — right where indie bookstores used to sit before Mirvish Village was redeveloped. They brought books back to the block.
+>
+> (beat)
+>
+> And the part I respect most happened years before opening. For three years, they met publishers to learn how bookselling works, visited Book Club Bar in New York twice, and asked Canadian indie bookstores for advice — literally asking people to mentor them before they even had a store.
+>
+> (beat)
+>
+> Most of us think starting takes pure bravery. Watching them, it looks more like patience — and staying curious enough to ask for help.
+>
+> If you’re in Toronto and want a bar where you can just read and linger, you’re welcome. Next up: how they got sixteen thousand followers before pouring a single drink.
+
+### Book Bar — Growth Tactics (Pre-Launch Priming & Borrowed Crowds) (`business_audit` · `talking_head`)
+- **Key:** `book_bar_growth_tactics`
+- **Voice notes:** Under 1:20 (~269 words). Rejected report-style transitions ('Here's what they did differently') and written copywriter questions in favor of natural spoken bridges ('How did they end up doing it? Turns out...') and real inline reactions ('I love that.', 'which is crazy to me.', 'Peak tech startup behaviour.', 'so cute.'). Bridges directly into a tight 25-word founder newsletter CTA covering local moves plus practical data and AI without banned jargon.
+
+**Approved script:**
+
+> What if a thousand people applied to work for you — and twenty thousand followed you — before you even opened?
+>
+> That’s what happened at Book Bar in Toronto. They only opened in June, and now they’re selling out dead Monday nights and New Year’s Eve.
+>
+> How did they end up doing it? Turns out, they started priming people fourteen months early — their first post was just their logo. Then November press mistakenly called them a New York import. Instead of panicking, they flipped it into "Born in Toronto, built for Canada." I love that.
+>
+> From there, they shared renderings, founder stories, behind-the-scenes. People felt invested — like they were part of the build. One hiring post got a thousand applications, which is crazy to me.
+>
+> Then June hit. BookTok was all about romance, but at Book Bar literary fiction outsold everything — so they adapted to who actually showed up. Peak tech startup behaviour.
+>
+> And we know Toronto — opening hype fades fast on Mondays. So they borrowed other people’s crowds: Bored of Dating Apps, a singles night for readers where you bring a book for someone you click with — so cute. Then lectures, author nights, Giller talks — and now their own book club, Chapter 600, to own that crowd.
+>
+> Every business shares their founder journey now, so twenty thousand by opening night isn’t easy. They pulled it off by giving the city something it was missing — and inviting people in early.
+>
+> If you’re a founder trying to grow, I break down moves like this — plus practical data and AI — in my newsletter. Comment "NEWSLETTER" for it.
+
+### IKEA — Founder Story (No 'Founder-Market Fit' on Day One) (`business_audit` · `talking_head`)
+- **Key:** `ikea_founder_story`
+- **Voice notes:** Opened on Sneha's genuine personal surprise ('expecting some big founder-market fit moment... honestly, that blew my mind'). Tight ~245 words (<1:20), myth-busting arc closing the exact founder-market-fit loop opened at 0:00.
+
+**Approved script:**
+
+> I went into IKEA’s founder story expecting some big "founder-market fit" moment. Turns out, IKEA didn’t even start as a furniture company — and honestly, that blew my mind.
+>
+> At seventeen, Ingvar Kamprad only registered it to buy a bulk order of pencils. For five years he just sold pens, wallets, and stockings by mail, leaving parcels at his family farm for the milk truck to pick up — which is crazy to me. Furniture didn’t even show up until 1948, and only because he saw a rival doing well with it, copied the idea, and sold out.
+>
+> Even wilder: almost everything IKEA is famous for today? It wasn’t a master plan — it started as a fix.
+>
+> When a price war killed trust and rivals banned IKEA from the Stockholm trade fair, they opened their own showroom in 1953 — serving coffee and buns so people would make the drive. When retailers threatened suppliers not to sell them the same models, IKEA started designing their own. When Swedish factories wouldn’t supply them, they went to Poland and cut costs nearly in half. Flat-pack? Just a fix for shipping damage. Even their famous mission wasn’t written down until thirty-three years later.
+>
+> (beat)
+>
+> You don’t need "founder-market fit" on day one. Sometimes you start with pencils, copy what works, and let every roadblock force you into something better.
+>
+> If you’re a founder trying to grow, I break down stories like this — plus practical data and AI — in my newsletter. Comment "NEWSLETTER" for it.
+
+### IKEA — Most Unhinged Growth Moves (Pregnancy-Test Ad, Flops & Moving Day) (`growth_in_the_wild` · `talking_head`)
+- **Key:** `ikea_unhinged_growth_moves`
+- **Voice notes:** Peak playful_trojan_horse voice: leads with the wildest verified fact (pregnancy-test magazine ad), keeps entertainment high through Dubai/Balenciaga/hide-and-seek/hilarious flops, then sneaks in a sharp growth-analyst turn (fame vs real sales lift on Moving Day). ~259 words (<1:20).
+
+**Approved script:**
+
+> IKEA once ran a magazine ad in Sweden that you literally had to pee on — because it was a pregnancy test. If it came back positive, you got a half-price crib.
+>
+> Honestly, I went down an IKEA rabbit hole expecting boring retail stuff — and found some of the most unhinged moves ever.
+>
+> Like in Dubai, people hated the long drive — so IKEA literally let you pay with your travel time, around twenty-eight bucks an hour. When Balenciaga sold a two-thousand-dollar bag that looked just like IKEA’s ninety-nine-cent tote, IKEA joked back on how to spot the original — over a million interactions. And in the Netherlands, thirty-two thousand people signed up to play hide-and-seek in one store until IKEA had to ban it.
+>
+> They’ve had wild flops too — like a sofa with a compost bin inside that drew worms, and an inflatable couch you filled with a hair dryer that sagged as soon as the air cooled. Which is crazy to me.
+>
+> (beat)
+>
+> Here’s the sneaky part, though: fame doesn’t always mean sales. The move with the clearest proof? Handing out free moving boxes on Montreal’s Moving Day — because anyone grabbing a box is about to need furniture. Weekend sales jumped twenty-four percent.
+>
+> The stunts are fun, sure — but the moves that actually grow a business help people do something they already want to do.
+>
+> If you’re a founder trying to grow, I break down moves like this — plus practical data and AI — in my newsletter. Comment "NEWSLETTER" for it.
+
+### IKEA — Cultural Moves (UK Chintz, Moving Day, Black Friday Buyback & Flops) (`growth_in_the_wild` · `talking_head`)
+- **Key:** `ikea_cultural_moves`
+- **Voice notes:** Clean ~234-word cultural breakdown pairing vivid wins with real cultural misses so the closing insight lands with weight.
+
+**Approved script:**
+
+> In 1996, IKEA looked at Britain and realized low prices weren’t their problem — British people were just too attached to stuffy floral decor. So IKEA ran a campaign literally telling the whole country to "chuck out your chintz." And sales took off.
+>
+> Turns out, reading local culture is one of IKEA’s most underrated superpowers — and you can see it everywhere they went.
+>
+> In Montreal, almost everyone moves on July 1st — Moving Day. So IKEA handed out free moving boxes, because anyone grabbing a box is about to furnish a home, and weekend sales jumped twenty-four percent. In Australia on Black Friday — the one day every brand screams "buy!" — IKEA flipped it and bought old furniture back, naming each piece after its old owner, and pulled in over six thousand pieces in six days. I love that.
+>
+> (beat)
+>
+> And you know how much culture matters because whenever IKEA got it wrong, they paid for it. Their first try in Japan flopped for twelve years because shoppers weren’t ready for self-service. And when they erased women from their Saudi catalogue to "fit in," the backlash forced an apology.
+>
+> You don’t win people over by shouting louder — you win by paying attention to how they actually live.
+>
+> If you’re a founder trying to grow, I break down moves like this — plus practical data and AI — in my newsletter. Comment "NEWSLETTER" for it.
+
+### IKEA — What Actually Grew the Business (Price-First Hollow-Door Engine) (`business_audit` · `talking_head`)
+- **Key:** `ikea_what_actually_grew`
+- **Voice notes:** Rejected TED-talk 'Imagine...' openers and documentary 'Back in 1979...' jumps in favor of Sneha's natural coffee-table voice ('I cannot get over the fact that... How wild is that? Like, take their famous LACK side table.'). Unbroken narrative flow, ~263 words (<1:20).
+
+**Approved script:**
+
+> I cannot get over the fact that IKEA literally picks the price of a product before they even design it. How wild is that?
+>
+> Like, take their famous LACK side table. When the founder heard it would cost 298 kronor, he said, "No more than 75." So his team built it like a hollow door and launched it at 78 — which is crazy to me, and they still sell it today.
+>
+> And honestly, that obsession is what actually turned IKEA from a tiny Swedish shop into a global giant — not the viral stunts.
+>
+> Early on, nobody trusted cheap furniture unseen. So they dropped free catalogues onto kitchen tables — eventually two hundred million copies a year — and staged whole rooms so you bought the life in the picture, not just a chair.
+>
+> To keep prices low, they traded your effort for savings: you pick the flat-pack box, you build it at home. And once families drove out there, they removed every reason to leave early — a restaurant because hungry shoppers buy less, one of the first ball pits so kids pulled parents in, and that famous cheap hot dog so everything else felt affordable. I love that.
+>
+> Lower prices brought huge volume, volume lowered costs, and that funded the next price drop — taking them from ten stores to eighty-six across twenty-one countries by 1990.
+>
+> (beat)
+>
+> Viral stunts get clicks. A system like that builds an empire.
+>
+> If you’re a founder trying to grow, I break down moves like this — plus practical data and AI — in my newsletter. Comment "NEWSLETTER" for it.
+
+### Alfie’s — Founder Story (BBQ Pitmaster Six Doors Down) (`business_audit` · `talking_head`)
+- **Key:** `alfies_founder_story`
+- **Voice notes:** @trythissj-style 'Wait — why would...' + 'Meet Alex Rad' founder intro, grounded in real operator economics (BBQ hitting a price ceiling -> Italian sandwich shop six doors down) and warm personal reaction ('Which is so cute.'). ~247 words (<1:20).
+
+**Approved script:**
+
+> Wait — why would a barbecue pitmaster open an Italian sandwich shop literally six doors away from his own restaurant?
+>
+> Meet Alex Rad, the chef behind SmoQue N’ Bones on Baldwin Street — and the founder of Alfie’s Sandwiches, the place Toronto has been lining up around the block for.
+>
+> What I love about how Alfie’s started is it wasn’t some random trend chase. After twelve years of running a smokehouse, Alex noticed barbecue was getting too expensive for people to feel good about the price. People still loved it — they just didn’t want to blow their budget on a random Tuesday.
+>
+> At the same time, he couldn’t stop thinking about the Italian sandwiches he’d seen in Italy — something Toronto didn’t really have yet. So instead of leaving his street, he took over a tiny spot six doors down that had been a convenience store for thirty years.
+>
+> And instead of erasing its history, he turned the front into a gourmet market — and named the whole shop Alfie’s after his 72-hour sourdough starter, a living thing they literally have to feed every single day. Which is so cute.
+>
+> (beat)
+>
+> When your old business hits a ceiling, you don’t always have to start over somewhere new. Sometimes you just notice what your customers can’t justify anymore — and build the next chapter six doors down.
+>
+> If you’re a founder trying to grow, I break down stories like this — plus practical data and AI — in my newsletter. Comment "NEWSLETTER" for it.
+
+### Alfie’s — Growth Tactics (Firsthand $27 Sandwich Scene Drop) (`business_audit` · `talking_head`)
+- **Key:** `alfies_growth_tactics`
+- **Voice notes:** @trythissj 'Okay, I...' firsthand scene drop blended with Sneha's vu_forno storytelling voice. Continuous, zero mini-lectures, real skepticism turning into appreciation, ~246 words (<1:20).
+
+**Approved script:**
+
+> Okay, I stood in line for a twenty-seven-dollar sandwich in Toronto — and halfway through, I caught myself thinking, wait… why am I not even annoyed right now?
+>
+> Honestly, I walked into Alfie’s on Baldwin Street ready to call it overhyped. A thirty-minute line, twenty-seven bucks, and a "we don’t recommend modifications" rule? Normally, that’s a hard pass.
+>
+> Turns out, they staged the whole room so you barely notice the wait. The line winds right past shelves of imported olive oil, truffle crisps, and house-made sauces — so you’re browsing, not checking your phone. Then you watch them pile 24-month prosciutto onto 72-hour bread made from a starter named Alfie. You literally watch the price get justified in front of your eyes.
+>
+> Even "no modifications" somehow makes you trust them more. Then they hand it over in this photogenic cardboard box, so everyone walking down Baldwin turns into a walking billboard — honestly, their customers’ cross-section photos do more marketing than their own Instagram, which is crazy to me.
+>
+> And because they named twenty sandwiches like characters — Monalisa, Donatello, Sofia — you walk out already deciding which one you’re splitting next time.
+>
+> Most spots apologize for the wait and the price. Alfie’s turned both into the reason people talk about them.
+>
+> If you’re a founder trying to grow, I break down moves like this — plus practical data and AI — in my newsletter. Comment "NEWSLETTER" for it.
 
 ---
 *Edit `voice_os.json` directly, then run `infisical run -- script-intel voice sync` to update both this file and Supabase.*
