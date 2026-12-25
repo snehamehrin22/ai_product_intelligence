@@ -137,13 +137,8 @@ class TasteStudioService:
                 m.strip_url = url_map.get(m.strip_storage_path)
         return list(moments)
 
-    def _get_or_materialize_video(self, stored_path: str, tmpdir: Path) -> Path:
-        local = self.dropbox.resolve_local_path(stored_path)
-        if local is not None:
-            return local
-        ext = Path(stored_path).suffix or ".mp4"
-        dest = tmpdir / f"source{ext}"
-        return self.dropbox.download_to(stored_path, dest)
+    def _get_or_materialize_video(self, stored_path: str, _tmpdir: Path) -> Path:
+        return self.dropbox.ensure_local_file(stored_path)
 
     # ------------------------------------------------------------------
     # Library & Browsing

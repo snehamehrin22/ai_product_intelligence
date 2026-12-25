@@ -473,14 +473,12 @@ def create_app(
         asset = svc.repo.get_asset(asset_id)
         if asset is None:
             raise HTTPException(status_code=404, detail=f"Asset {asset_id!r} not found")
-        local = svc.dropbox.resolve_local_path(asset.dropbox_path)
-        if local is not None:
-            media_type, _ = mimetypes.guess_type(str(local))
-            return FileResponse(path=str(local), media_type=media_type or "application/octet-stream")
-        temp_url = svc.dropbox.get_temporary_link(asset.dropbox_path)
-        if temp_url:
-            return RedirectResponse(url=temp_url, status_code=status.HTTP_302_FOUND)
-        raise HTTPException(status_code=404, detail=f"Media file not accessible: {asset.dropbox_path}")
+        try:
+            local = svc.dropbox.ensure_local_file(asset.dropbox_path)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=f"Media file not accessible: {asset.dropbox_path}") from exc
+        media_type, _ = mimetypes.guess_type(str(local))
+        return FileResponse(path=str(local), media_type=media_type or "video/mp4")
 
     @app.post(
         "/v1/assets/{asset_id}/analyze",
@@ -629,21 +627,16 @@ def create_app(
         rec = svc.repo.get_export(export_id)
         if rec is None:
             raise HTTPException(status_code=404, detail=f"Export {export_id!r} not found")
-        local = svc.dropbox.resolve_local_path(rec.dropbox_path)
-        if local is not None:
-            media_type, _ = mimetypes.guess_type(str(local))
-            return FileResponse(
-                path=str(local),
-                media_type=media_type or "application/octet-stream",
-                filename=local.name,
-            )
-        data = svc.dropbox.read_bytes(rec.dropbox_path)
+        try:
+            local = svc.dropbox.ensure_local_file(rec.dropbox_path)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=f"Export file not accessible: {rec.dropbox_path}") from exc
+        media_type, _ = mimetypes.guess_type(str(local))
         fname = Path(rec.dropbox_path).name
-        media_type, _ = mimetypes.guess_type(fname)
-        return Response(
-            content=data,
+        return FileResponse(
+            path=str(local),
             media_type=media_type or "application/octet-stream",
-            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+            filename=fname,
         )
 
     # ------------------------------------------------------------------

@@ -147,7 +147,12 @@ export function ReviewStudioView({
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [transcriptQuery, setTranscriptQuery] = useState("");
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [mediaError, setMediaError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+
+  useEffect(() => {
+    setMediaError(null);
+  }, [asset.id]);
 
   const showToast = useCallback((kind: "ok" | "err", text: string) => {
     setToast({ kind, text });
@@ -695,13 +700,22 @@ export function ReviewStudioView({
                   onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
                   onPlay={() => setPlaying(true)}
                   onPause={() => setPlaying(false)}
+                  onError={() => setMediaError("Could not load video stream. Try refreshing or check Dropbox permissions.")}
                 />
               ) : (
                 <img
                   src={asset.stream_url}
                   alt={asset.title}
                   className="max-h-[calc(100vh-12rem)] max-w-full select-none object-contain"
+                  onError={() => setMediaError("Could not load image from Dropbox.")}
                 />
+              )}
+
+              {mediaError && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/85 p-6 text-center">
+                  <AlertCircle className="h-7 w-7 text-rose-400" />
+                  <p className="max-w-xs text-xs text-rose-200">{mediaError}</p>
+                </div>
               )}
 
               {/* Optional Instagram 9:16 Safe-Zone Guide Overlay */}

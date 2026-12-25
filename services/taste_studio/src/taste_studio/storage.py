@@ -1,6 +1,9 @@
 """Pluggable Dropbox media storage and Supabase Storage image backends."""
 
+import hashlib
 import mimetypes
+import os
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -10,6 +13,18 @@ from .schemas import DropboxBrowseEntry, MediaType
 
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".webm"}
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+
+_DOWNLOAD_LOCKS: Dict[str, threading.Lock] = {}
+_DOWNLOAD_LOCKS_GUARD = threading.Lock()
+
+
+def _get_download_lock(key: str) -> threading.Lock:
+    with _DOWNLOAD_LOCKS_GUARD:
+        lock = _DOWNLOAD_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _DOWNLOAD_LOCKS[key] = lock
+        return lock
 
 
 def detect_media_type(path_or_name: str) -> Optional[MediaType]:
@@ -55,6 +70,7 @@ class DropboxMediaStorage(Protocol):
     def read_bytes(self, stored_path: str) -> bytes: ...
     def delete(self, stored_path: str) -> bool: ...
     def download_to(self, stored_path: str, dest: Path) -> Path: ...
+    def ensure_local_file(self, stored_path: str) -> Path: ...
     def resolve_local_path(self, stored_path: str) -> Optional[Path]: ...
     def get_temporary_link(self, stored_path: str) -> Optional[str]: ...
     def list_folder(self, rel_folder: str = "") -> List[DropboxBrowseEntry]: ...
@@ -79,6 +95,12 @@ class LocalDropboxMediaStorage:
     def resolve_local_path(self, stored_path: str) -> Optional[Path]:
         target = self._resolve(stored_path)
         return target if target.is_file() else None
+
+    def ensure_local_file(self, stored_path: str) -> Path:
+        target = self._resolve(stored_path)
+        if not target.is_file():
+            raise FileNotFoundError(f"Dropbox file not found: {stored_path}")
+        return target
 
     def get_temporary_link(self, stored_path: str) -> Optional[str]:
         return None
@@ -151,6 +173,7 @@ class DropboxAPIMediaStorage:
 
     CHUNK_SIZE = 32 * 1024 * 1024
     TEMP_LINK_TTL_SEC = 3 * 60 * 60  # cache 3 hours (Dropbox links live 4 hours)
+    DEFAULT_MAX_CACHE_BYTES = 512 * 1024 * 1024  # 512 MB
 
     def __init__(
         self,
@@ -159,6 +182,8 @@ class DropboxAPIMediaStorage:
         refresh_token: str,
         root_path: str = "/Sneha Mehrin/Instagram Reference",
         client: object = None,
+        cache_dir: Optional[Path] = None,
+        max_cache_bytes: int = DEFAULT_MAX_CACHE_BYTES,
     ) -> None:
         if client is None:
             import dropbox
@@ -174,8 +199,51 @@ class DropboxAPIMediaStorage:
             )
         self._client = client
         self.root_path = "/" + root_path.strip("/")
+        self.cache_dir = Path(cache_dir) if cache_dir is not None else Path(tempfile.gettempdir()) / "taste_studio_media_cache"
+        self.max_cache_bytes = max(1, int(max_cache_bytes))
         self._link_cache: Dict[str, Tuple[str, float]] = {}
         self._lock = threading.Lock()
+
+    def _cache_path(self, remote: str) -> Path:
+        ext = Path(remote).suffix.lower() or ".bin"
+        digest = hashlib.sha256(remote.encode("utf-8")).hexdigest()
+        return self.cache_dir / f"{digest}{ext}"
+
+    def _unlink_cache(self, remote: str) -> None:
+        try:
+            cp = self._cache_path(remote)
+            if cp.is_file():
+                cp.unlink()
+        except OSError:
+            pass
+
+    def _evict_cache_if_needed(self, keep: Path) -> None:
+        try:
+            files = [p for p in self.cache_dir.iterdir() if p.is_file() and not p.name.endswith(".tmp")]
+        except OSError:
+            return
+        total = 0
+        stats: List[Tuple[float, int, Path]] = []
+        for p in files:
+            try:
+                st = p.stat()
+                total += st.st_size
+                stats.append((st.st_mtime, st.st_size, p))
+            except OSError:
+                continue
+        if total <= self.max_cache_bytes:
+            return
+        stats.sort(key=lambda item: item[0])
+        for _, size, p in stats:
+            if total <= self.max_cache_bytes:
+                break
+            if p == keep:
+                continue
+            try:
+                p.unlink()
+                total -= size
+            except OSError:
+                continue
 
     def _remote_path(self, stored_path: str) -> str:
         rel = normalize_ig_ref_path(stored_path)
@@ -211,6 +279,7 @@ class DropboxAPIMediaStorage:
             self._client.files_upload_session_finish(data[cursor.offset :], cursor, commit)  # type: ignore[attr-defined]
         with self._lock:
             self._link_cache.pop(remote, None)
+        self._unlink_cache(remote)
         return remote.lstrip("/")
 
     def save_file(self, local_path: Path, rel_path: str) -> str:
@@ -226,13 +295,47 @@ class DropboxAPIMediaStorage:
             self._client.files_delete_v2(remote)  # type: ignore[attr-defined]
             with self._lock:
                 self._link_cache.pop(remote, None)
+            self._unlink_cache(remote)
             return True
         except Exception as exc:  # noqa: BLE001
             if "not_found" in str(exc).lower():
                 with self._lock:
                     self._link_cache.pop(remote, None)
+                self._unlink_cache(remote)
                 return False
             raise
+
+    def ensure_local_file(self, stored_path: str) -> Path:
+        remote = self._remote_path(stored_path)
+        target = self._cache_path(remote)
+        lock = _get_download_lock(remote)
+        with lock:
+            if target.is_file() and target.stat().st_size > 0:
+                try:
+                    os.utime(target, None)
+                except OSError:
+                    pass
+                return target
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_name(f"{target.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            try:
+                if hasattr(self._client, "files_download_to_file"):
+                    self._client.files_download_to_file(str(tmp), remote)  # type: ignore[attr-defined]
+                else:
+                    _, resp = self._client.files_download(remote)  # type: ignore[attr-defined]
+                    tmp.write_bytes(resp.content)
+                tmp.replace(target)
+            except Exception as exc:
+                if tmp.exists():
+                    try:
+                        tmp.unlink()
+                    except OSError:
+                        pass
+                if "not_found" in str(exc).lower():
+                    raise FileNotFoundError(f"Dropbox file not found: {stored_path}") from exc
+                raise
+            self._evict_cache_if_needed(keep=target)
+            return target
 
     def download_to(self, stored_path: str, dest: Path) -> Path:
         dest = Path(dest)
@@ -247,7 +350,12 @@ class DropboxAPIMediaStorage:
             cached = self._link_cache.get(remote)
             if cached and cached[1] > now:
                 return cached[0]
-        res = self._client.files_get_temporary_link(remote)  # type: ignore[attr-defined]
+        try:
+            res = self._client.files_get_temporary_link(remote)  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001
+            if "not_allowed" in str(exc).lower():
+                return None
+            raise
         url = str(res.link)
         with self._lock:
             self._link_cache[remote] = (url, now + self.TEMP_LINK_TTL_SEC)
