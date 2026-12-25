@@ -8,6 +8,8 @@ AI services, research agents, and tools for researching consumer products and tu
 ai_product_intelligence/
 ├── services/                          # Reusable services (HTTP API, MCP, CLI)
 │   ├── instagram_reels/               # Ingest IG reels / top creator outliers -> Dropbox + Supabase
+│   ├── script_intelligence/           # Script dissection, Voice OS, and Hybrid RAG
+│   ├── taste_studio/                  # Frame.io-style review web app, dual-vector search & clip export
 │   └── video_editor/                  # Cloud AI video editor (Remotion + FFmpeg + Dropbox + MCP/HTTP)
 ├── agents/                            # Standalone AI agents (see agents/README.md)
 │   ├── cafe-review-intelligence/      # Google reviews of Toronto cafes -> retention experiments
